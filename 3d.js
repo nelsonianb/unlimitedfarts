@@ -149,7 +149,7 @@ addEventListener("resize", resize);
 resize();
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=fa8ab9f2");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=169ac9d6");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -201,6 +201,7 @@ function dropAudio() {
   audio.close().catch(() => {});
   audio = meter = null;
   playing.length = 0;
+  refill();
   body.heinous = null;
   stuck = false;
 }
@@ -215,7 +216,7 @@ function openAudio() {
   if (stuck || audio?.state === "closed") dropAudio();
   if (!audio) {
     if (navigator.audioSession) navigator.audioSession.type = "playback";  // iPhone: ignore the silent switch
-    audio = new (window.AudioContext || window.webkitAudioContext)();
+    audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });   // bigger buffer: less crackle on phones
     master = audio.createDynamicsCompressor();   // stops five farts at once from distorting
     meter = audio.createAnalyser();
     meter.fftSize = 512;
@@ -235,8 +236,15 @@ function foulness(fart) {
   return Math.min(3, fart.length / fart.rate) * Math.sqrt(power / fart.length) / (flips / fart.length + 0.04);
 }
 
+// Making a fart is heavy work that can make a phone's sound crackle, so wait for quiet unless we're running low.
+let needed = 0;
+function refill() {
+  if (playing.length && stock.length > 3) return;
+  for (; needed; needed--) worker.postMessage(0);
+}
+
 function play(heinous) {
-  if (!heinous) worker.postMessage(0);
+  if (!heinous) needed++;
   const fart = heinous || stock.shift();
   if (playing.length >= VOICES) {
     const oldest = playing.shift();
@@ -258,9 +266,10 @@ function play(heinous) {
     voice.source.addEventListener("ended", () => { if (body.heinous === voice) body.heinous = null; });
     body.heinous = voice;
   } else voice.source.connect(voice.gain).connect(master);
-  voice.source.onended = () => { const i = playing.indexOf(voice); if (i >= 0) playing.splice(i, 1); };
+  voice.source.onended = () => { const i = playing.indexOf(voice); if (i >= 0) playing.splice(i, 1); refill(); };
   voice.source.start();
   playing.push(voice);
+  refill();
   count++;
   note.textContent = count === 1 ? "1 fart that never existed before" : `${count} farts that never existed before`;
   if (count === 5) note.textContent = "Psst. Poke the moon.";
