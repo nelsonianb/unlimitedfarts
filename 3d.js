@@ -149,7 +149,7 @@ addEventListener("resize", resize);
 resize();
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=34b036c0");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=fa8ab9f2");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -296,8 +296,8 @@ letter.addEventListener("submit", async (e) => {
   sent.textContent = "Sending...";
   try {
     // Google doesn't let a page read the answer, so only a lost connection shows up as an error.
-    await fetch("https://docs.google.com/forms/d/e/1FAIpQLSfnPAdi5W6E6pvtYgptudSV_gNtUBwxyXxE1ZeuNoFJbd0YxQ/formResponse",
-      { method: "POST", mode: "no-cors", body: new URLSearchParams({ "entry.1875617591": `[Unlimited Farts] ${text}` }) });
+    await fetch("https://docs.google.com/forms/d/e/1FAIpQLSciMez-tZxJKzCol-tBszhRnAoWH31rpb_Y6MrnJ6PPVqKZnw/formResponse",
+      { method: "POST", mode: "no-cors", body: new URLSearchParams({ "entry.486061386": text }) });
     words.value = "";
     sent.textContent = "Sent. Thank you!";
   } catch {
