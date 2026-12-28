@@ -10,58 +10,98 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- the butt ----------
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
-const ball = (x, y, z, cx, cy, cz, rx, ry, rz) =>
-  (Math.hypot((x - cx) / rx, (y - cy) / ry, (z - cz) / rz) - 1) * Math.min(rx, ry, rz);
+const ball = (x, y, z, cx, cy, cz, rx, ry, rz) => {
+  x = (x - cx) / rx; y = (y - cy) / ry; z = (z - cz) / rz;
+  return (Math.sqrt(x * x + y * y + z * z) - 1) * Math.min(rx, ry, rz);
+};
 
 const smax = (a, b, k) => -smin(-a, -b, k);
 const ramp = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-function buttShape(x, y, z) {
+// Every body is the same few blobs in different sizes: center, then width, height and depth.
+// jiggle = how much it wobbles, speed = how fast. rolls, muscle and dimples add the details.
+const BODIES = [
+  { name: "classic", cheek: [0.47, -0.14, 0.3, 0.66, 0.66, 0.68], hips: [1.14, 0.8, 0.62], back: [0.8, 0.95, 0.5], thigh: [0.53, 0.5, 0.5], jiggle: 1, speed: 1 },
+  { name: "skinny", cheek: [0.27, -0.2, 0.16, 0.34, 0.4, 0.42], hips: [0.64, 0.62, 0.4], back: [0.46, 0.95, 0.32], thigh: [0.36, 0.23, 0.26], jiggle: 0.45, speed: 1.4 },
+  { name: "flat", cheek: [0.46, -0.1, 0.0, 0.54, 0.7, 0.5], hips: [1.0, 0.85, 0.47], back: [0.88, 0.95, 0.44], thigh: [0.48, 0.42, 0.42], jiggle: 0.4, speed: 1.2 },
+  { name: "fat", cheek: [0.56, -0.24, 0.34, 0.8, 0.76, 0.8], hips: [1.36, 0.8, 0.78], back: [1.12, 0.95, 0.66], thigh: [0.66, 0.62, 0.6], jiggle: 1.5, speed: 0.75, top: 1.2, rolls: [[0.78, 1.2, 0.74, 0.34]], dimples: 0.3 },
+  { name: "obese", cheek: [0.7, -0.3, 0.36, 0.96, 0.84, 0.96], hips: [1.6, 0.8, 0.95], back: [1.2, 0.95, 0.8], thigh: [0.8, 0.8, 0.74], jiggle: 2, speed: 0.55, top: 1.42, rolls: [[0.58, 1.56, 0.98, 0.36], [1.12, 1.36, 0.86, 0.34]], dimples: 0.55 },
+  { name: "fit", cheek: [0.42, 0.0, 0.36, 0.56, 0.58, 0.68], hips: [0.92, 0.62, 0.52], back: [0.56, 0.95, 0.4], thigh: [0.48, 0.41, 0.44], jiggle: 0.7, speed: 1.3, muscle: 0.35 },
+  { name: "ripped", cheek: [0.46, 0.0, 0.28, 0.54, 0.6, 0.64], hips: [0.95, 0.6, 0.5], back: [0.84, 0.95, 0.46], thigh: [0.58, 0.5, 0.52], jiggle: 0.3, speed: 1.7, muscle: 1 },
+];
+
+function buttShape(x, y, z, b) {
   const ax = Math.abs(x);                       // left and right match
-  const cheek = ball(ax, y, z, 0.47, -0.14, 0.3, 0.66, 0.66, 0.68);
-  const hips = ball(ax, y, z, 0, 0.12, -0.16, 1.14, 0.8, 0.62);
-  const back = ball(ax, y, z, 0, 0.85, -0.2, 0.8, 0.95, 0.5);
-  const thigh = ball(ax, y, z, 0.53, -0.95, -0.02, 0.5, 0.95, 0.5);
+  const cheek = ball(ax, y, z, ...b.cheek);
+  const hips = ball(ax, y, z, 0, 0.12, -0.16, ...b.hips);
+  const back = ball(ax, y, z, 0, 0.85, -0.2, ...b.back);
+  const thigh = ball(ax, y, z, b.thigh[0], -0.95, -0.02, b.thigh[1], 0.95, b.thigh[2]);
   let d = smin(smin(hips, back, 0.4), thigh, 0.12);
+  for (const [height, wide, deep, thick] of b.rolls || []) d = smin(d, ball(ax, y, z, 0, height, -0.14, wide, thick, deep), 0.16);
   d = smin(d, cheek, 0.13);                     // tight blend keeps the fold under each cheek
   // The crack: a deep groove from between the thighs up to the tailbone.
   d += 0.17 * Math.exp(-((ax / 0.055) ** 2)) * ramp(0, 0.4, z) * ramp(0.62, 0.3, y);
-  d = smax(d, y - 1.02, 0.25);                  // rounded-off waist
+  if (b.muscle) {
+    const groove = (off, w) => Math.exp(-((off / w) ** 2)) * ramp(-0.1, 0.15, z) * b.muscle;
+    d += 0.09 * groove(ax, 0.07) * ramp(0.45, 0.65, y);                                  // spine
+    d += 0.07 * groove(ax - b.thigh[0], 0.05) * ramp(-0.62, -0.75, y);                   // hamstrings
+    d += 0.1 * b.muscle * Math.exp(-(((ax - 0.86) / 0.16) ** 2) - (((y + 0.02) / 0.3) ** 2));   // side hollows
+  }
+  d = smax(d, y - (b.top || 1.02), 0.25);                  // rounded-off waist
   return smax(d, -1.22 - y, 0.25);              // rounded-off legs
 }
 
-function makeButt(across, down) {
+function makeButt(across, down, b) {
   const g = new THREE.SphereGeometry(1, across, down);
   const p = g.attributes.position;
+  let wide = 0, hole = 0;
+  const row = across + 1;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    let far = 2;                                // walk in from outside until we touch skin
-    while (far > 0.1 && buttShape(x * far, y * far, z * far) > 0) far -= 0.03;
-    let near = far; far += 0.03;
-    for (let s = 0; s < 10; s++) {
-      const mid = (near + far) / 2;
-      if (buttShape(x * mid, y * mid, z * mid) < 0) near = mid; else far = mid;
+    const col = i % row, twin = i - col + (col <= across / 2 ? across / 2 - col : across * 1.5 - col);
+    if (twin < i) {                             // the other half is a mirror image
+      p.setXYZ(i, -p.getX(twin), p.getY(twin), p.getZ(twin));
+      continue;
     }
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    let far = 2.4, near = far, d;               // walk in from outside until we touch skin
+    while (near > 0.1 && (d = buttShape(x * near, y * near, z * near, b)) > 0) { far = near; near -= Math.max(0.04, d * 0.6); }
+    for (let s = 0; s < 8; s++) {
+      const mid = (near + far) / 2;
+      if (buttShape(x * mid, y * mid, z * mid, b) < 0) near = mid; else far = mid;
+    }
+    near = Math.max(near, 0.05);
     p.setXYZ(i, x * near, y * near, z * near);
+    wide = Math.max(wide, Math.abs(x * near));
+    if (Math.abs(y * near + 0.35) < 0.1) hole = Math.max(hole, z * near);
   }
   g.computeVertexNormals();
+  g.userData = { wide, hole };
   return g;
 }
-const buttGeometry = makeButt(240, 120);
-const farButt = makeButt(64, 40);      // moon and visitors: small, so less detail
+BODIES[0].shape = makeButt(240, 120, BODIES[0]);
+const farButt = makeButt(64, 40, BODIES[0]);    // the moon: small, so less detail
+// The other bodies get sculpted one at a time during the warm-up, so the page never freezes.
+function sculpt(n) {
+  BODIES[n].shape ||= makeButt(180, 90, BODIES[n]);
+  if (n + 1 < BODIES.length) setTimeout(sculpt, 60, n + 1);
+}
+setTimeout(sculpt, 300, 1);
 
 const SKINS = [
   ["#e58f7b", "#7c3350", "#ffd9bd"], ["#7fb685", "#24505a", "#e4f3b0"], ["#8d7be0", "#38257a", "#e6c9ff"],
   ["#e0b04c", "#83402c", "#fff0b0"], ["#6fb7e0", "#2a4488", "#dcf6ff"], ["#8a5a44", "#3a1f2c", "#d9a47a"],
+  ["#ef6fa8", "#7a2160", "#ffd0e4"], ["#d9493f", "#5c1530", "#ffb08a"], ["#3fb8a4", "#134a5c", "#c4f7d8"], ["#5a3528", "#22121c", "#a8704c"],
+  ["#f08a3c", "#86302c", "#ffdf9a"], ["#b9bfd0", "#4a4a72", "#ffffff"], ["#a9d63a", "#3a6630", "#f2ffa0"], ["#4a56c8", "#1d1a5c", "#a9c4ff"],
 ];
 
 function makeSkin(n) {
   const [mid, dark, light] = SKINS[n].map((c) => new THREE.Color(c));
   return new THREE.ShaderMaterial({
     uniforms: { mid: { value: mid }, dark: { value: dark }, light: { value: light }, time: { value: 0 },
-      belly: { value: 0 }, loud: { value: 0 }, clench: { value: 0 }, left: { value: 0 }, right: { value: 0 } },
+      belly: { value: 0 }, loud: { value: 0 }, clench: { value: 0 }, left: { value: 0 }, right: { value: 0 },
+      jiggle: { value: 1 }, wide: { value: 1.15 }, muscle: { value: 0 }, dimples: { value: 0 } },
     vertexShader: `
-      uniform float time, loud, clench, left, right;
+      uniform float time, loud, clench, left, right, jiggle, wide;
       varying vec3 vPos, vBase, vNormal2;
       void main() {
         vec3 p = position;
@@ -69,14 +109,14 @@ function makeSkin(n) {
         float cheek = front * smoothstep(0.0, 0.35, abs(p.x));
         // Shockwaves run outward from the hole, as loud as the fart.
         float d = distance(p, vec3(0.0, -0.35, 0.75));
-        p += normal * front * loud * 0.075 * sin(d * 15.0 - time * 42.0) * exp(-d * 0.9);
+        p += normal * front * loud * 0.075 * min(jiggle, 1.6) * sin(d * 15.0 - time * 42.0) * exp(-d * 0.9);
         // Each cheek bounces on its own spring.
         float b = p.x < 0.0 ? left : right;
-        p.y += cheek * b * 0.16;
-        p.z += cheek * abs(b) * 0.07;
+        p.y += cheek * b * 0.16 * jiggle;
+        p.z += cheek * abs(b) * 0.07 * jiggle;
         // Clench: squeeze in, dimple the sides, lift.
         p.x *= 1.0 - 0.17 * clench * front;
-        p.z -= clench * 0.13 * front * exp(-pow((abs(position.x) - 0.95) * 3.2, 2.0));
+        p.z -= clench * 0.13 * front * exp(-pow((abs(position.x) / wide - 0.83) * 3.7, 2.0));
         p.y += clench * 0.06 * front;
         // The crack flaps open with the blast.
         p.x += sign(position.x) * loud * 0.07 * front * exp(-pow(position.x * 6.0, 2.0)) * (0.6 + 0.4 * sin(time * 60.0));
@@ -88,7 +128,7 @@ function makeSkin(n) {
       }`,
     fragmentShader: `
       uniform vec3 mid, dark, light;
-      uniform float belly;
+      uniform float belly, muscle, dimples;
       varying vec3 vPos, vBase, vNormal2;
       float crater(vec3 c, float r) { return smoothstep(r, r * 0.8, distance(vBase, c)); }
       void main() {
@@ -97,6 +137,18 @@ function makeSkin(n) {
         float lit = dot(n, normalize(vec3(-0.55, 0.7, 0.65)));
         lit -= 0.9 * smoothstep(0.075, 0.0, abs(vBase.x)) * smoothstep(0.2, 0.45, vBase.z) * smoothstep(0.6, 0.3, vBase.y);
         lit -= 0.35 * (crater(vec3(-0.21, 0.66, 0.3), 0.1) + crater(vec3(0.21, 0.66, 0.3), 0.1));   // back dimples
+        if (dimples > 0.0) {                    // cellulite
+          vec2 spots = vBase.xy * 5.5 + sin(vBase.yx * 7.0) * 0.6;
+          lit -= dimples * 0.55 * smoothstep(0.55, 0.95, sin(spots.x * 1.7) * sin(spots.y * 2.1)) * smoothstep(0.3, 0.6, vBase.z);
+        }
+        if (muscle > 0.6) {                     // you could grate cheese on it
+          float side = abs(vBase.x), front = smoothstep(0.0, 0.2, vBase.z);
+          float strands = smoothstep(0.55, 1.0, sin((vBase.y - side * 0.8) * 30.0)) * smoothstep(0.3, 0.5, side) * smoothstep(0.4, 0.2, abs(vBase.y + 0.02));
+          lit -= front * 0.45 * strands;                                                      // glutes
+          float back = smoothstep(0.5, 0.6, vBase.y), leg = smoothstep(-0.7, -0.78, vBase.y);
+          lit -= front * back * 0.7 * smoothstep(0.05, 0.0, abs(side - 0.3 - (vBase.y - 0.6) * 0.5));   // lower back
+          lit -= front * leg * 0.7 * smoothstep(0.04, 0.0, abs(side - 0.58));                 // hamstrings
+        }
         if (belly > 0.5 && vBase.z < 0.0) {     // the moon's front has a belly button
           float hole = distance(vBase.xy, vec2(0.0, 0.3));
           lit -= 1.6 * smoothstep(0.2, 0.13, hole);
@@ -116,8 +168,8 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#0b0a1e");
 const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-let skin = 0;
-const butt = new THREE.Mesh(buttGeometry, makeSkin(skin));
+let skin = 0, shape = 0;
+const butt = new THREE.Mesh(BODIES[0].shape, makeSkin(skin));
 scene.add(butt);
 const moon = new THREE.Mesh(farButt, makeSkin(4));   // the butt planet's moon is, of course, a butt
 moon.material.uniforms.belly.value = 1;
@@ -137,19 +189,42 @@ const puffs = Array.from({ length: GAS }, () => ({ age: 9, p: new THREE.Vector3(
 let nextPuff = 0;
 
 let orbitSize = 1.75;
+let zoom = 4.6;                                 // eases out when somebody big shows up
 function resize() {
   renderer.setSize(Math.round(ROWS * innerWidth / innerHeight), ROWS, false);
   camera.aspect = innerWidth / innerHeight;
-  camera.position.set(0, 0.1, Math.max(5.6, 4.6 / camera.aspect));  // keep the butt and its moon visible on tall phones
+  camera.position.set(0, 0.1, Math.max(5.6, zoom / camera.aspect));  // keep the butt and its moon visible on tall phones
   camera.lookAt(0, -0.05, 0);
   camera.updateProjectionMatrix();
-  orbitSize = Math.min(1.75, Math.tan(THREE.MathUtils.degToRad(19)) * camera.position.z * camera.aspect - 0.16);
+  orbitSize = Math.min(BODIES[shape].shape.userData.wide + 0.6, Math.tan(THREE.MathUtils.degToRad(19)) * camera.position.z * camera.aspect - 0.16);
 }
 addEventListener("resize", resize);
 resize();
 
+function wear(b, s) {
+  shape = b; skin = s;
+  butt.geometry = BODIES[b].shape;
+  butt.material.dispose();
+  butt.material = dress(makeSkin(s), b);
+}
+function dress(material, b) {
+  const { jiggle, muscle = 0, dimples = 0, shape } = BODIES[b], u = material.uniforms;
+  u.jiggle.value = jiggle; u.muscle.value = muscle; u.dimples.value = dimples; u.wide.value = shape.userData.wide;
+  return material;
+}
+// Goes through every body before any repeats, always in a new color.
+const deck = [];
+function nextBody() {
+  if (!deck.length) {
+    BODIES.forEach((b, i) => { if (b.shape && i !== shape) deck.splice(Math.floor(Math.random() * (deck.length + 1)), 0, i); });
+  }
+  const b = deck.pop() ?? shape;
+  return b === shape && deck.length ? deck.pop() : b;
+}
+const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
+
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=169ac9d6");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=6e19dd13");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -182,7 +257,7 @@ worker.onmessage = ({ data }) => {
   }
   (window.fartTimes ||= []).push([+(data.fart.length / data.fart.rate).toFixed(2), Math.round(data.ms)]);
   stock.push(data.fart);
-  if (owed) { owed--; play(); } else if (!count) note.textContent = "Ready to rip!\nHold to clench. Let go.";
+  if (owed) { owed--; newButt(); } else if (!count) note.textContent = "Ready to rip!\nHold to clench. Let go.";
 };
 worker.onerror = (e) => fail(e.message);
 for (let i = 0; i < STOCK; i++) worker.postMessage(0);
@@ -287,7 +362,34 @@ function release(id) {
   checkAudio();
   body.leftV -= 5 + Math.random() * 3;          // cheeks drop and bounce
   body.rightV -= 5 + Math.random() * 3;
-  if (stock.length) play(); else if (owed < VOICES) owed++;
+  if (stock.length) newButt(); else if (owed < VOICES) owed++;
+  fartSoon();
+}
+
+// Every click: a new butt, a new color, and the foulest fart on hand to go with it.
+function newButt() {
+  wear(nextBody(), nextSkin());
+  const worst = [...stock].sort((a, b) => foulness(b) - foulness(a))[0];
+  stock.splice(stock.indexOf(worst), 1);
+  needed++;
+  play(worst);
+  window.gtag?.("event", "fart");              // only taps count, not the ones it does by itself
+}
+
+// It also farts on its own, whenever it feels like it. Starts after the first click, since browsers stay silent until then.
+let mood;
+function fartSoon() {
+  clearTimeout(mood);
+  const r = Math.random();
+  const wait = r < 0.3 ? 1.5 + Math.random() * 2.5 : r < 0.8 ? 5 + Math.random() * 10 : 18 + Math.random() * 22;
+  mood = setTimeout(() => {
+    if (document.hidden || card.open || held.size || stuck || !stock.length || audio?.state !== "running") return fartSoon();
+    held.add("mood");
+    mood = setTimeout(() => {
+      if (held.delete("mood") && stock.length && audio?.state === "running") { body.leftV -= 5; body.rightV -= 5; play(); }
+      fartSoon();
+    }, 350);
+  }, wait * 1000);
 }
 
 let moonPress = false;
@@ -338,10 +440,10 @@ let visitAt = 10 + Math.floor(Math.random() * 11);
 const ray = new THREE.Raycaster();
 
 function sendVisitor() {
-  const s = (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
-  visitor = new THREE.Mesh(farButt, makeSkin(s));
+  const s = nextSkin(), b = nextBody();
+  visitor = new THREE.Mesh(BODIES[b].shape, dress(makeSkin(s), b));
   visitor.scale.setScalar(0.3);
-  visitor.userData = { skin: s, t: 0, side: Math.random() < 0.5 ? -1 : 1 };
+  visitor.userData = { skin: s, shape: b, t: 0, side: Math.random() < 0.5 ? -1 : 1 };
   moveVisitor(0);
   scene.add(visitor);
   nasty.length = 0;
@@ -363,7 +465,7 @@ function endVisit() {
 }
 function hitVisitor(e) { return visitor && hit(e, visitor, 0.5); }
 function hitMoon(e) {
-  const hidden = moon.position.z < 0 && Math.abs(moon.position.x) < 1.1;   // behind the butt
+  const hidden = moon.position.z < 0 && Math.abs(moon.position.x) < BODIES[shape].shape.userData.wide;   // behind the butt
   return !hidden && hit(e, moon, 0.36);
 }
 function hit(e, planet, reach) {
@@ -371,18 +473,17 @@ function hit(e, planet, reach) {
   return ray.ray.distanceToPoint(planet.position) < reach;   // generous, for thumbs
 }
 function meetVisitor() {
-  skin = visitor.userData.skin;
-  butt.material.dispose();
-  butt.material = makeSkin(skin);
+  wear(visitor.userData.shape, visitor.userData.skin);
   endVisit();
   body.leftV += 6; body.rightV += 6;
   openAudio();
   const worst = [...nasty, ...stock].sort((a, b) => foulness(b) - foulness(a))[0];
   if (!worst) return;
-  if (stock.includes(worst)) { stock.splice(stock.indexOf(worst), 1); worker.postMessage(0); }
+  if (stock.includes(worst)) { stock.splice(stock.indexOf(worst), 1); needed++; }
   nasty.length = 0;
   play(worst);
   note.textContent = "New butt. Heinous.";
+  fartSoon();
 }
 
 // ---------- animate ----------
@@ -401,12 +502,13 @@ function frame(now) {
     level = Math.min(1, Math.sqrt(level / wave.length) * 3.2);
   }
   body.loud += (level - body.loud) * (level > body.loud ? 0.6 : 0.2);
+  const { speed, shape: { userData: size } } = BODIES[shape];
   const shove = calm ? 0 : body.loud;
   for (let i = 0; i < 2; i++) {                 // two small steps keep the springs stable
     const h = dt / 2;
     [body.clench, body.clenchV] = spring(body.clench, body.clenchV, held.size ? 1 : 0, 420, held.size ? 34 : 15, h);
-    [body.left, body.leftV] = spring(body.left, body.leftV + (Math.random() - 0.5) * shove * 5, 0, 190, 6, h);
-    [body.right, body.rightV] = spring(body.right, body.rightV + (Math.random() - 0.5) * shove * 5, 0, 190, 6, h);
+    [body.left, body.leftV] = spring(body.left, body.leftV + (Math.random() - 0.5) * shove * 5, 0, 190 * speed, 6 * speed, h);
+    [body.right, body.rightV] = spring(body.right, body.rightV + (Math.random() - 0.5) * shove * 5, 0, 190 * speed, 6 * speed, h);
   }
   const u = butt.material.uniforms;
   u.time.value = t % 100;
@@ -415,6 +517,9 @@ function frame(now) {
   u.left.value = calm ? 0 : THREE.MathUtils.clamp(body.left, -1.2, 1.2);
   u.right.value = calm ? 0 : THREE.MathUtils.clamp(body.right, -1.2, 1.2);
   butt.rotation.set(0.05, calm ? 0 : Math.sin(t * 0.6) * 0.2, calm ? 0 : Math.sin(t * 0.43) * 0.05);
+
+  const fits = 4.6 + 3.6 * Math.max(0, size.wide - 1.15);
+  if (Math.abs(fits - zoom) > 0.01) { zoom += (fits - zoom) * (calm ? 1 : Math.min(1, dt * 9)); resize(); }
 
   // All the way around the butt. It passes the front up high, clear of where people tap to fart.
   const orbit = calm ? 0.8 : t * 0.5;
@@ -434,7 +539,7 @@ function frame(now) {
     const p = puffs[nextPuff = (nextPuff + 1) % GAS];
     p.age = 0;
     p.size = (0.03 + Math.random() * 0.05) * foul;
-    p.p.set((Math.random() - 0.5) * 0.08, -0.38, 0.75).applyEuler(butt.rotation);
+    p.p.set((Math.random() - 0.5) * 0.08, -0.38, size.hole).applyEuler(butt.rotation);
     p.v.set((Math.random() - 0.5) * 1.5, -0.7 - Math.random() * 0.9, 0.8 + Math.random() * 1.3).multiplyScalar(0.5 + body.loud);
   }
   puffs.forEach((p, i) => {
@@ -451,4 +556,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.fartDebug = { stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
+window.fartDebug = { stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
