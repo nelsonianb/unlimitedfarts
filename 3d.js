@@ -224,7 +224,7 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=6e19dd13");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=de12638b");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -257,7 +257,7 @@ worker.onmessage = ({ data }) => {
   }
   (window.fartTimes ||= []).push([+(data.fart.length / data.fart.rate).toFixed(2), Math.round(data.ms)]);
   stock.push(data.fart);
-  if (owed) { owed--; newButt(); } else if (!count) note.textContent = "Ready to rip!\nHold to clench. Let go.";
+  if (owed) { owed--; rip(); } else if (!count) note.textContent = "Ready to rip!\nHold to clench. Let go.";
 };
 worker.onerror = (e) => fail(e.message);
 for (let i = 0; i < STOCK; i++) worker.postMessage(0);
@@ -347,7 +347,7 @@ function play(heinous) {
   refill();
   count++;
   note.textContent = count === 1 ? "1 fart that never existed before" : `${count} farts that never existed before`;
-  if (count === 5) note.textContent = "Psst. Poke the moon.";
+  if (count === 3) note.textContent = "Psst. Poke the moon.";
   if (!visitor && count >= visitAt) sendVisitor();
 }
 
@@ -362,17 +362,12 @@ function release(id) {
   checkAudio();
   body.leftV -= 5 + Math.random() * 3;          // cheeks drop and bounce
   body.rightV -= 5 + Math.random() * 3;
-  if (stock.length) newButt(); else if (owed < VOICES) owed++;
+  if (stock.length) rip(); else if (owed < VOICES) owed++;
   fartSoon();
 }
 
-// Every click: a new butt, a new color, and the foulest fart on hand to go with it.
-function newButt() {
-  wear(nextBody(), nextSkin());
-  const worst = [...stock].sort((a, b) => foulness(b) - foulness(a))[0];
-  stock.splice(stock.indexOf(worst), 1);
-  needed++;
-  play(worst);
+function rip() {
+  play();
   window.gtag?.("event", "fart");              // only taps count, not the ones it does by itself
 }
 
@@ -434,9 +429,9 @@ addEventListener("keyup", (e) => { if (e.code === "Space") release("key"); });
 addEventListener("blur", () => held.clear());
 
 // ---------- the visiting ass planet ----------
-// Tapping it gives your butt that planet's colors, and a new color always starts with something heinous.
+// One floats by every 5 to 10 rips. Tapping it is the only way to get a new butt, and a new color always starts with something heinous.
 let visitor = null;
-let visitAt = 10 + Math.floor(Math.random() * 11);
+let visitAt = 5 + Math.floor(Math.random() * 6);
 const ray = new THREE.Raycaster();
 
 function sendVisitor() {
@@ -461,7 +456,7 @@ function endVisit() {
   scene.remove(visitor);
   visitor.material.dispose();
   visitor = null;
-  visitAt = count + 10 + Math.floor(Math.random() * 11);
+  visitAt = count + 5 + Math.floor(Math.random() * 6);
 }
 function hitVisitor(e) { return visitor && hit(e, visitor, 0.5); }
 function hitMoon(e) {
