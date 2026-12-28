@@ -31,8 +31,10 @@
   dialog #sent { margin: 10px 0 0; font-size: 15px; line-height: 1.4; }
   dialog #sent:empty { display: none; }
   dialog #hello { outline: none; }
-  dialog a.coffee { background: #ffd35c; }
   dialog button { background: #35316b; color: #f6e9d8; }
+  dialog .tip { background: #ffd35c; color: #0b0a1e; }
+  #foundation p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; }
+  #foundation .title { outline: none; font-size: 20px; font-weight: bold; }
   dialog :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   [hidden] { display: none !important; }
 </style>
@@ -41,15 +43,27 @@
 <canvas id="space" tabindex="0" role="button" aria-label="Butt planet. Hold to clench, release to fart."></canvas>
 <p id="note" role="status">Warming up. Give it a few seconds.</p>
 <dialog id="card" aria-labelledby="hello">
-  <p id="hello" tabindex="-1" autofocus>You found the belly button.</p>
-  <!-- The tip page's address goes in href; then take out "hidden". -->
-  <a class="coffee" href="" target="_blank" rel="noopener" hidden>Buy me a coffee</a>
+  <p id="hello" tabindex="-1" autofocus>You found the suggestion ass.</p>
   <form id="letter">
-    <label for="words">Send me a message</label>
+    <label for="words">Ideas? Complaints? Whisper them here.</label>
     <textarea id="words" rows="3" maxlength="1500" placeholder="Add your name or @ if you want a reply"></textarea>
     <button class="send">Send</button>
     <p id="sent" role="status"></p>
   </form>
+  <button type="button" data-close>Keep farting</button>
+</dialog>
+<dialog id="foundation" aria-labelledby="mission">
+  <div id="give">
+    <p class="title" id="mission" tabindex="-1" autofocus>The Unlimited Farts Foundation</p>
+    <p>Not a real foundation. Just a butt in space trying to make people laugh.</p>
+    <p>Tip for continued development of unlimited farts.</p>
+    <a class="tip" href="https://venmo.com/UnlimitedFarts?txn=pay&amp;note=For%20the%20farts" target="_blank" rel="noopener">Tip on Venmo</a>
+  </div>
+  <div id="thanks" hidden>
+    <p class="title" tabindex="-1">The Foundation salutes you.</p>
+    <p>Please accept this fart as your receipt.</p>
+    <button type="button" class="tip" id="receipt">Rip my receipt</button>
+  </div>
   <button type="button" data-close>Keep farting</button>
 </dialog>
 <script>
@@ -86,6 +100,6 @@
     document.addEventListener("visibilitychange", check);
   })();
 </script>
-<script type="module" src="3d.js?v=931cd355"></script>
+<script type="module" src="3d.js?v=1847ef89"></script>
 </body>
 </html>

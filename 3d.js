@@ -6,6 +6,8 @@ const VOICES = 5;        // farts allowed to overlap
 const canvas = document.getElementById("space");
 const note = document.getElementById("note");
 const card = document.getElementById("card");
+const foundation = document.getElementById("foundation");
+const reading = () => card.open || foundation.open;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- the butt ----------
@@ -79,7 +81,7 @@ function makeButt(across, down, b) {
   return g;
 }
 BODIES[0].shape = makeButt(240, 120, BODIES[0]);
-const farButt = makeButt(64, 40, BODIES[0]);    // the moon: small, so less detail
+const farButt = makeButt(64, 40, BODIES[0]);    // for tiny ones, so less detail
 // The other bodies get sculpted one at a time during the warm-up, so the page never freezes.
 function sculpt(n) {
   BODIES[n].shape ||= makeButt(180, 90, BODIES[n]);
@@ -149,7 +151,7 @@ function makeSkin(n) {
           lit -= front * back * 0.7 * smoothstep(0.05, 0.0, abs(side - 0.3 - (vBase.y - 0.6) * 0.5));   // lower back
           lit -= front * leg * 0.7 * smoothstep(0.04, 0.0, abs(side - 0.58));                 // hamstrings
         }
-        if (belly > 0.5 && vBase.z < 0.0) {     // the moon's front has a belly button
+        if (belly > 0.5 && vBase.z < 0.0) {     // the suggestion ass has a belly button
           float hole = distance(vBase.xy, vec2(0.0, 0.3));
           lit -= 1.6 * smoothstep(0.2, 0.13, hole);
           lit += 0.35 * smoothstep(0.34, 0.27, hole) * smoothstep(0.18, 0.25, hole);
@@ -171,9 +173,6 @@ const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
 let skin = 0, shape = 0;
 const butt = new THREE.Mesh(BODIES[0].shape, makeSkin(skin));
 scene.add(butt);
-const moon = new THREE.Mesh(farButt, makeSkin(4));   // the butt planet's moon is, of course, a butt
-moon.material.uniforms.belly.value = 1;
-scene.add(moon);
 
 // Stars fill a long tunnel. Farts push us through it, so they rush past and stretch into streaks.
 const STARS = 420, DEEP = -60;
@@ -212,15 +211,13 @@ scene.add(gas);
 const puffs = Array.from({ length: GAS }, () => ({ age: 9, p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0 }));
 let nextPuff = 0;
 
-let orbitSize = 1.75;
 let zoom = 4.6;                                 // eases out when somebody big shows up
 function resize() {
   renderer.setSize(Math.round(ROWS * innerWidth / innerHeight), ROWS, false);
   camera.aspect = innerWidth / innerHeight;
-  camera.position.set(0, 0.1, Math.max(5.6, zoom / camera.aspect));  // keep the butt and its moon visible on tall phones
+  camera.position.set(0, 0.1, Math.max(5.6, zoom / camera.aspect));  // keep the whole butt visible on tall phones
   camera.lookAt(0, -0.05, 0);
   camera.updateProjectionMatrix();
-  orbitSize = Math.min(BODIES[shape].shape.userData.wide + 0.6, Math.tan(THREE.MathUtils.degToRad(19)) * camera.position.z * camera.aspect - 0.16);
 }
 addEventListener("resize", resize);
 resize();
@@ -248,12 +245,12 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=931cd355");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=1847ef89");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
 const playing = [];
-let owed = 0, count = 0, failed = false, audio, master, meter, wave;
+let owed = 0, count = 0, taps = 0, failed = false, audio, master, meter, wave;
 
 // Warm-up countdown, worked out from how fast the farts are really downloading.
 const WARMING = "Warming up. Give it a few seconds.";
@@ -370,9 +367,7 @@ function play(heinous) {
   playing.push(voice);
   refill();
   count++;
-  note.textContent = count === 1 ? "1 fart that never existed before" : `${count} farts that never existed before`;
-  if (count === 3) note.textContent = "Psst. Poke the moon.";
-  if (!visitor && count >= visitAt) sendVisitor();
+  if (performance.now() > holdNote) note.textContent = count === 1 ? "1 fart that never existed before" : `${count} farts that never existed before`;
 }
 
 // ---------- clench and release ----------
@@ -390,8 +385,14 @@ function release(id) {
   fartSoon();
 }
 
+let holdNote = 0;
+function say(text, secs) { note.textContent = text; holdNote = performance.now() + secs * 1000; }   // a line the counter can't talk over
+
 function rip() {
   play();
+  taps++;                                       // the loop below runs on taps
+  if (Math.random() < 1 / 30) dropTurd();
+  if (!visitor && taps >= visitAt && !lapItem() && taps % LAP < 7 && !floaters.some((f) => f.thing.visible)) sendVisitor();
   window.gtag?.("event", "fart");              // only taps count, not the ones it does by itself
 }
 
@@ -402,7 +403,7 @@ function fartSoon() {
   const r = Math.random();
   const wait = r < 0.3 ? 1.5 + Math.random() * 2.5 : r < 0.8 ? 5 + Math.random() * 10 : 18 + Math.random() * 22;
   mood = setTimeout(() => {
-    if (document.hidden || card.open || held.size || stuck || !stock.length || audio?.state !== "running") return fartSoon();
+    if (document.hidden || reading() || held.size || stuck || !stock.length || audio?.state !== "running") return fartSoon();
     held.add("mood");
     mood = setTimeout(() => {
       if (held.delete("mood") && stock.length && audio?.state === "running") { body.leftV -= 5; body.rightV -= 5; play(); }
@@ -411,10 +412,31 @@ function fartSoon() {
   }, wait * 1000);
 }
 
-let moonPress = false;
+let pressed = null;                             // the card belonging to whatever was tapped: the tip jar's or the suggestion ass's
 // Opens on the finished tap, so the same tap can't also press a button on the card.
-canvas.addEventListener("click", () => { if (moonPress) { moonPress = false; held.clear(); card.showModal(); } });
-card.addEventListener("click", (e) => { if (e.target === card || e.target.closest("[data-close]")) card.close(); });
+canvas.addEventListener("click", () => {
+  if (!pressed) return;
+  held.clear();
+  if (pressed === foundation) openFoundation(); else card.showModal();
+  pressed = null;
+});
+for (const c of [card, foundation]) c.addEventListener("click", (e) => { if (e.target === c || e.target.closest("[data-close]")) c.close(); });
+
+// The Unlimited Farts Foundation. The button is a plain link to Venmo; the site never touches the money.
+const give = document.getElementById("give"), thanks = document.getElementById("thanks");
+function openFoundation() {
+  give.hidden = false; thanks.hidden = true;
+  foundation.showModal();
+}
+give.addEventListener("click", (e) => {
+  if (e.target.closest("a")) setTimeout(() => { give.hidden = true; thanks.hidden = false; thanks.querySelector(".title").focus(); }, 300);   // waiting when they come back
+});
+document.getElementById("receipt").addEventListener("click", () => {
+  foundation.close();
+  openAudio();
+  if (ripWorst()) note.textContent = "Receipt issued. Thank you.";
+  fartSoon();
+});
 
 // Messages go to our Google Form from right here, so nobody has to leave the farts.
 const letter = document.getElementById("letter"), words = document.getElementById("words"), sent = document.getElementById("sent");
@@ -440,7 +462,7 @@ words.addEventListener("input", () => { sent.textContent = ""; });
 canvas.addEventListener("pointerdown", (e) => {
   if (e.button) return;
   if (hitVisitor(e)) return meetVisitor();
-  if (moonPress = hitMoon(e)) return;
+  if (pressed = floaters.find((f) => f.thing.visible && hit(e, f.thing, 0.42))?.card) return;
   canvas.setPointerCapture(e.pointerId);
   squeeze(e.pointerId);
 });
@@ -449,14 +471,14 @@ canvas.addEventListener("pointerup", (e) => release(e.pointerId));
 for (const tap of ["touchend", "click"]) canvas.addEventListener(tap, () => { if (audio && audio.state !== "running") openAudio(); });
 canvas.addEventListener("pointercancel", (e) => held.delete(e.pointerId));
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !card.open) { e.preventDefault(); squeeze("key"); } });
+addEventListener("keydown", (e) => { if (e.code === "Space" && !e.repeat && !reading()) { e.preventDefault(); squeeze("key"); } });
 addEventListener("keyup", (e) => { if (e.code === "Space") release("key"); });
 addEventListener("blur", () => held.clear());
 
 // ---------- the visiting ass planet ----------
-// One floats by every 5 to 10 rips. Tapping it is the only way to get a new butt, and a new color always starts with something heinous.
+// One floats by 5 to 9 taps after the last, but only in the "just the butt" stretches. Tapping it is the only way to get a new butt, and a new color always starts with something heinous.
 let visitor = null;
-let visitAt = 5 + Math.floor(Math.random() * 6);
+let visitAt = 3 + Math.floor(Math.random() * 4);
 const ray = new THREE.Raycaster();
 
 function sendVisitor(b = nextBody(), s = nextSkin(), secs = 14, side = Math.random() < 0.5 ? -1 : 1) {
@@ -470,7 +492,7 @@ function sendVisitor(b = nextBody(), s = nextSkin(), secs = 14, side = Math.rand
 }
 function moveVisitor(dt) {
   const u = visitor.userData;
-  u.t += dt / u.secs;                           // normally 14 seconds to cross
+  u.t += dt / u.secs * (lapItem() ? 14 : 1);     // normally 14 seconds to cross; hurries off if something else is due
   const edge = Math.tan(THREE.MathUtils.degToRad(19)) * camera.position.z * camera.aspect + 0.6;
   visitor.position.set(u.side * edge * (1 - 2 * u.t), 1.45 + Math.sin(u.t * 9) * 0.1, 0.3);
   visitor.rotation.set(0.1, Math.sin(u.t * 12) * 0.5, u.side * 0.2);
@@ -480,13 +502,9 @@ function endVisit() {
   scene.remove(visitor);
   visitor.material.dispose();
   visitor = null;
-  visitAt = count + 5 + Math.floor(Math.random() * 6);
+  visitAt = taps + 5 + Math.floor(Math.random() * 5);
 }
 function hitVisitor(e) { return visitor && hit(e, visitor, 0.5); }
-function hitMoon(e) {
-  const hidden = moon.position.z < butt.position.z && Math.abs(moon.position.x) < BODIES[shape].shape.userData.wide;   // behind the butt
-  return !hidden && hit(e, moon, 0.36);
-}
 function hit(e, planet, reach) {
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
   return ray.ray.distanceToPoint(planet.position) < reach;   // generous, for thumbs
@@ -494,15 +512,161 @@ function hit(e, planet, reach) {
 function meetVisitor() {
   wear(visitor.userData.shape, visitor.userData.skin);
   endVisit();
-  body.leftV += 6; body.rightV += 6;
   openAudio();
-  const worst = [...nasty, ...stock].sort((a, b) => foulness(b) - foulness(a))[0];
-  if (!worst) return;
-  if (stock.includes(worst)) { stock.splice(stock.indexOf(worst), 1); needed++; }
-  nasty.length = 0;
-  play(worst);
+  if (!ripWorst()) return;
   note.textContent = "New butt. Heinous.";
   fartSoon();
+}
+function ripWorst() {
+  const worst = [...nasty, ...stock].sort((a, b) => foulness(b) - foulness(a))[0];
+  if (!worst) return false;
+  if (stock.includes(worst)) { stock.splice(stock.indexOf(worst), 1); needed++; }
+  nasty.length = 0;
+  body.leftV += 6; body.rightV += 6;
+  play(worst);
+  return true;
+}
+
+// ---------- things that float in ----------
+// A loop of 40 taps: 10 with just the butt, 10 with the tip jar, 10 with just the butt, 10 with the suggestion ass.
+// Each starts as a dot far ahead, gets closer as the farts push us along, and parks in a bottom corner until its turn is up.
+const LAP = 10, AHEAD = 60;                     // taps per turn; how far off things start
+const lapItem = () => [null, tips, null, ideas][Math.floor(taps / LAP) % 4];
+
+// Bends a flat grid into a shape: at(u, v) says where each point goes, with u and v from 0 to 1.
+function bend(rows, cols, at) {
+  const spots = [], faces = [];
+  for (let i = 0; i <= rows; i++) for (let k = 0; k <= cols; k++) {
+    spots.push(...at(i / rows, k / cols));
+    const n = i * (cols + 1) + k;
+    if (i < rows && k < cols) faces.push(n, n + cols + 1, n + 1, n + 1, n + cols + 1, n + cols + 2);
+  }
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(spots), 3)).setIndex(faces);
+}
+const spin = (line) => bend(line.length - 1, 20, (u, v) => {   // like clay on a wheel: [width, height] from the bottom up
+  const [wide, high] = line[Math.round(u * (line.length - 1))], angle = v * Math.PI * 2;
+  return [Math.cos(angle) * wide, high, Math.sin(angle) * wide];
+});
+const glaze = (color, shade, side = 0) => new THREE.ShaderMaterial({
+  side,
+  uniforms: { color: { value: new THREE.Color(color) }, shade: { value: new THREE.Color(shade) } },
+  vertexShader: "varying vec3 vPos; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vPos = mv.xyz; gl_Position = projectionMatrix * mv; }",
+  fragmentShader: `
+    uniform vec3 color, shade;
+    varying vec3 vPos;
+    void main() {
+      float lit = dot(normalize(cross(dFdx(vPos), dFdy(vPos))), normalize(vec3(-0.55, 0.7, 0.65)));
+      gl_FragColor = vec4(mix(shade, color, floor(clamp(lit * 0.6 + 0.55, 0.0, 0.999) * 4.0) / 3.0), 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const ink = new THREE.MeshBasicMaterial({ color: "#2a1a3a", side: 1 });
+function inked(shape, material, thick = 1.09) {   // a mesh with a dark outline
+  const m = new THREE.Mesh(shape, material), line = new THREE.Mesh(shape, ink);
+  line.scale.setScalar(thick);
+  return m.add(line);
+}
+
+// The tip jar: an old tin can somebody left in space, with a dollar sticking out.
+const tips = new THREE.Object3D(), steam = [];
+{
+  const tin = glaze("#d3d9ea", "#5a5c88");
+  const lid = inked(spin([[0, -0.015], [0.25, -0.015], [0.25, 0.015], [0, 0.015]]), tin, 1.1);
+  lid.position.set(0.04, 0.44, -0.27);
+  lid.rotation.set(1.15, 0, -0.2);
+  const dollar = new THREE.Mesh(bend(6, 2, (u, v) => [(v - 0.5) * 0.24, u * 0.46, Math.sin(u * 5) * 0.05]), glaze("#9be08a", "#2f7a48", 2));
+  const seal = new THREE.Mesh(spin([[0.065, 0], [0, 0]]), glaze("#2f7a48", "#1d4a34", 2));
+  seal.rotation.x = Math.PI / 2;
+  seal.position.set(0, 0.31, 0.07);
+  dollar.add(seal);
+  dollar.position.set(-0.07, 0.16, 0.05);
+  dollar.rotation.z = 0.25;
+  const badge = new THREE.Mesh(farButt, makeSkin(0));   // official Foundation can
+  badge.scale.set(0.13, 0.13, 0.06);
+  badge.position.set(0, -0.01, 0.235);
+  tips.add(inked(spin([[0, -0.3], [0.24, -0.3], [0.255, -0.27], [0.23, -0.24], [0.23, 0.24], [0.255, 0.27], [0.24, 0.3], [0.2, 0.3], [0.2, 0.1], [0, 0.1]]), tin),
+    new THREE.Mesh(spin([[0.24, -0.19], [0.24, 0.19]]), glaze("#ffd96b", "#a35a2a")), lid, dollar, badge);
+  for (let i = 0; i < 3; i++) {
+    const m = new THREE.Mesh(gas.geometry, gas.material);
+    steam.push(m); tips.add(m);
+  }
+}
+const ideas = new THREE.Object3D();             // the suggestion ass
+{
+  const small = new THREE.Mesh(farButt, makeSkin(4));
+  small.material.uniforms.belly.value = 1;
+  small.scale.setScalar(0.25);
+  ideas.add(small);
+}
+const floaters = [
+  { thing: tips, side: -1, card: foundation, hint: "A tip jar. Tap it, or don't." },
+  { thing: ideas, side: 1, card, hint: "The suggestion ass is listening. Tap it." },
+];
+for (const f of floaters) { f.thing.visible = false; scene.add(f.thing); }
+
+function moveFloater(f, dt, t) {
+  const { thing, side } = f, due = lapItem() === thing;
+  if (due && !thing.visible && !visitor && !floaters.some((other) => other.thing.visible)) {
+    thing.visible = true;
+    f.ahead = calm ? 0.01 : AHEAD;
+    f.leaving = 0;
+  }
+  if (!thing.visible) return;
+  if (due && f.ahead > 0) {
+    f.ahead = Math.max(0, f.ahead - (0.5 + flying * 42) * dt);   // same speed as the stars
+    if (!f.ahead && !f.met) { f.met = true; say(f.hint, 4); }     // only explains itself once
+  }
+  if (!due && (f.leaving += dt / 2.2) > 1) { thing.visible = false; return; }
+  // From a dot above the butt to its corner, along the line you'd really fly past it on.
+  const near = camera.position.z - 0.3, depth = near + f.ahead, close = near / depth, away = f.leaving ** 2;
+  const high = Math.tan(THREE.MathUtils.degToRad(19)), wide = high * camera.aspect;
+  const x = side * (0.25 + 0.47 * close + away * 1.2), y = 0.72 - 1.3 * close - away * 0.3;
+  thing.position.set(x * wide * depth, y * high * depth + 0.1 + Math.sin(t * 1.3) * 0.04, 0.3 - f.ahead + away * 1.5);
+  if (thing === tips) {
+    thing.rotation.set(0.4 + Math.sin(t * 0.9) * 0.12, Math.sin(t * 0.6) * 0.5, -0.18 + Math.sin(t * 0.8) * 0.16 + away * 3);
+    steam.forEach((m, i) => {
+      const up = (t * 0.45 + i / steam.length) % 1;
+      m.position.set(0.1 + Math.sin(up * 7 + i * 2) * 0.07, 0.28 + up * 0.45, 0);
+      m.scale.setScalar(0.08 * Math.sin(up * Math.PI));
+    });
+  } else if (calm) thing.rotation.y = Math.PI;
+  else thing.rotation.set(Math.sin(t * 0.7) * 0.4, t * 0.8, Math.sin(t * 0.5) * 0.4 - away * 3);
+}
+
+// One tap in 30 is not just a fart.
+// A log: slightly bent, lumpy, blunt at one end and pinched at the other. With corn.
+const log = (fat) => bend(26, 12, (u, v) => {
+  const along = -Math.cos(u * Math.PI), around = -v * Math.PI * 2;
+  const lumps = 1 + 0.07 * Math.sin(along * 9 + 1) + 0.06 * Math.sin(along * 21 + Math.cos(around) * 2);
+  const thick = u % 1 === 0 ? 0 : 0.135 * Math.sqrt(1 - Math.abs(along) ** 5) * lumps * (1 - 0.35 * Math.max(0, along) ** 2) + fat;
+  return [along * (0.46 + fat), 0.05 * along ** 2 + 0.015 * Math.sin(along * 4) + thick * Math.cos(around), thick * Math.sin(around)];
+});
+const turd = new THREE.Mesh(log(0), glaze("#8a5630", "#3a1d16"));
+turd.add(new THREE.Mesh(log(0.028), ink));
+for (const [x, y, z] of [[-0.27, 0.04, 0.12], [-0.05, -0.03, 0.12], [0.16, 0.09, 0.08], [-0.16, 0.03, -0.12], [0.1, -0.04, -0.11]]) {
+  const corn = new THREE.Mesh(gas.geometry, glaze("#ffd24a", "#c98a2c"));
+  corn.position.set(x, y, z);
+  corn.scale.set(0.035, 0.03, 0.025);
+  turd.add(corn);
+}
+const turdPath = { age: 0, v: new THREE.Vector3() };
+turd.visible = false;
+scene.add(turd);
+function dropTurd() {
+  turdPath.age = 0;
+  turdPath.v.set((Math.random() - 0.5) * 0.9, calm ? -1.2 : 0.12, calm ? 0.3 : 3.4);
+  turd.position.set(0, -0.38, BODIES[shape].shape.userData.hole).applyEuler(butt.rotation).add(butt.position);
+  turd.visible = true;
+  body.leftV += 6; body.rightV += 6;
+  say("That one was not just a fart.", 3);
+}
+function moveTurd(dt) {
+  turdPath.age += dt;
+  turd.position.addScaledVector(turdPath.v, dt);
+  const out = Math.min(1, turdPath.age * 2.2);     // comes out end first, then tumbles
+  turd.rotation.set(0, (1 - out) * Math.PI / 2, calm ? 0.4 : Math.max(0, turdPath.age - 0.35) * 3.2 + 0.3);
+  turd.scale.setScalar(Math.min(1, 0.3 + turdPath.age * 3));
+  if (turd.position.z > camera.position.z || turdPath.age > 5) turd.visible = false;
 }
 
 // ---------- animate ----------
@@ -548,17 +712,13 @@ function frame(now) {
   const fits = 4.6 + 3.6 * Math.max(0, size.wide - 1.15);
   if (Math.abs(fits - zoom) > 0.01) { zoom += (fits - zoom) * (calm ? 1 : Math.min(1, dt * 9)); resize(); }
 
-  // All the way around the butt. It passes the front up high, clear of where people tap to fart.
-  const orbit = calm ? 0.8 : t * 0.5;
-  moon.position.set(Math.cos(orbit) * orbitSize, 0.2 + Math.sin(orbit) * 0.75, Math.sin(orbit) * 1.65).add(butt.position);
-  if (calm) moon.rotation.y = Math.PI;
-  else moon.rotation.set(t * 0.7, t * 0.95, t * 0.45);   // tumbles every which way
-  moon.scale.setScalar(0.19);
   // Heinous farts shake the whole screen.
   const quake = body.heinous && !calm ? body.loud * 0.09 : 0;
   camera.position.x = (Math.random() - 0.5) * quake;
   camera.position.y = 0.1 + (Math.random() - 0.5) * quake;
   if (visitor) moveVisitor(dt);
+  floaters.forEach((f) => moveFloater(f, dt, t));
+  if (turd.visible) moveTurd(dt);
   if (!calm) stars.rotation.z = t * 0.006;
 
   const foul = body.heinous ? 2 : 1;
@@ -583,4 +743,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.fartDebug = { get flying() { return flying; }, noVisitors() { visitAt = Infinity; }, stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
+window.fartDebug = { get flying() { return flying; }, noVisitors() { visitAt = Infinity; }, get taps() { return taps; }, set taps(n) { taps = n; }, get visitAt() { return visitAt; }, floaters, turd, dropTurd, stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, camera, nasty, foulness, renderer };
