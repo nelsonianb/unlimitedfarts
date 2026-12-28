@@ -248,7 +248,7 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=98fd0748");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=931cd355");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -422,6 +422,7 @@ letter.addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = words.value.trim(), button = letter.querySelector("button");
   if (!text) return words.focus();
+  if (text.toLowerCase() === "charts" && localStorage.charts) return location.assign("charts.html");   // the private numbers, only on devices that opened the private link
   button.disabled = true;
   sent.textContent = "Sending...";
   try {
@@ -458,11 +459,10 @@ let visitor = null;
 let visitAt = 5 + Math.floor(Math.random() * 6);
 const ray = new THREE.Raycaster();
 
-function sendVisitor() {
-  const s = nextSkin(), b = nextBody();
+function sendVisitor(b = nextBody(), s = nextSkin(), secs = 14, side = Math.random() < 0.5 ? -1 : 1) {
   visitor = new THREE.Mesh(BODIES[b].shape, dress(makeSkin(s), b));
   visitor.scale.setScalar(0.3);
-  visitor.userData = { skin: s, shape: b, t: 0, side: Math.random() < 0.5 ? -1 : 1 };
+  visitor.userData = { skin: s, shape: b, t: 0, secs, side };
   moveVisitor(0);
   scene.add(visitor);
   nasty.length = 0;
@@ -470,7 +470,7 @@ function sendVisitor() {
 }
 function moveVisitor(dt) {
   const u = visitor.userData;
-  u.t += dt / 14;                               // 14 seconds to cross
+  u.t += dt / u.secs;                           // normally 14 seconds to cross
   const edge = Math.tan(THREE.MathUtils.degToRad(19)) * camera.position.z * camera.aspect + 0.6;
   visitor.position.set(u.side * edge * (1 - 2 * u.t), 1.45 + Math.sin(u.t * 9) * 0.1, 0.3);
   visitor.rotation.set(0.1, Math.sin(u.t * 12) * 0.5, u.side * 0.2);

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Unlimited Farts charts</title>
+<link rel="icon" type="image/png" href="art/original_ass.png">
+<style>
+  :root { color-scheme: dark; --ink: #f6e9d8; --soft: #b9b3d9; --line: #35316b; --tiktok: #3987e5; --youtube: #d95926; --facebook: #199e70; --instagram: #c98500; }
+  body { margin: 0 auto; max-width: 960px; padding: 28px 20px 72px; background: #0b0a1e; color: var(--ink); font: 16px/1.5 "Courier New", monospace; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
+  h1 { margin: 0; font-size: 28px; } h2 { margin: 48px 0 12px; font-size: 20px; }
+  a { color: #8fd0f5; } p { margin: 0; } .soft { color: var(--soft); }
+  #top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: 32px 0 0; padding: 0; }
+  #top div { min-width: 0; } #top dt { color: var(--soft); font-size: 15px; } #top dd { margin: 0; font-weight: bold; font-size: 34px; line-height: 1.2; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 14px 10px 0; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--soft); font-weight: normal; font-size: 14px; } th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 150px; }
+  td:last-child, th:last-child { padding-right: 0; }
+  .dot { display: inline-block; width: 11px; height: 11px; margin-right: 9px; border-radius: 50%; }
+  .bar { height: 7px; margin-top: 6px; border-radius: 0 4px 4px 0; background: #9a86e8; }
+  #plot { position: relative; } svg { display: block; width: 100%; height: 260px; overflow: visible; } svg text { fill: var(--soft); font: 13px "Courier New", monospace; }
+  #legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 14px; }
+  #tip { position: absolute; top: 0; padding: 10px 12px; border: 1px solid var(--line); background: #1a1838; font-size: 14px; pointer-events: none; white-space: nowrap; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  @media (max-width: 620px) { #top { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<main hidden>
+  <header><h1>Fart charts</h1><p><a href="/">Back to farting</a></p></header>
+  <p class="soft" id="when"></p>
+  <dl id="top"></dl>
+  <h2>Views so far</h2>
+  <div id="views"></div>
+  <h2>By app</h2>
+  <div class="scroll"><table id="apps"></table></div>
+  <h2>Videos</h2>
+  <div class="scroll"><table id="videos"></table></div>
+</main>
+<script type="module">
+// The numbers are scrambled in charts.bin. The private link carries the key after the #, which browsers never send to the site.
+const link = location.hash.match(/^#k=([\w-]{43})$/);
+if (link) { localStorage.charts = link[1]; history.replaceState(null, "", location.pathname); }
+const APPS = [["tiktok", "TikTok"], ["youtube", "YouTube"], ["facebook", "Facebook"], ["instagram", "Instagram"]];
+const num = (n) => n == null ? "–" : n < 10000 ? n.toLocaleString("en-US") : Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+const sum = (list) => { const known = list.filter((n) => n != null); return known.length ? known.reduce((a, b) => a + b, 0) : null; };
+const day = (d) => new Date(d + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const el = (tag, text, props) => Object.assign(document.createElement(tag), text == null ? {} : { textContent: text }, props);
+const row = (tag, cells) => { const r = el("tr"); r.append(...cells.map((c) => c instanceof Node && c.tagName === "TD" ? c : el(tag, c))); return r; };
+const dot = (app) => { const d = el("span", null, { className: "dot" }); d.style.background = `var(--${app})`; return d; };
+
+async function open() {
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(localStorage.charts.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt()), "AES-GCM", false, ["decrypt"]);
+  const box = new Uint8Array(await (await fetch("charts.bin", { cache: "no-store" })).arrayBuffer());
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.slice(0, 12) }, key, box.slice(12))));
+}
+
+function show({ updated, days, videos }) {
+  const now = days.at(-1);
+  document.getElementById("when").textContent = "Updated " + new Date(updated).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  for (const [name, n] of [["Views", sum(APPS.map(([a]) => now[a]?.views))], ["Followers", sum(APPS.map(([a]) => now[a]?.followers))], ["Site visitors", now.site?.visitors], ["Farts on site", now.site?.farts]]) {
+    const box = el("div"); box.append(el("dt", name), el("dd", num(n))); document.getElementById("top").append(box);
+  }
+  const apps = document.getElementById("apps");
+  apps.append(row("th", ["App", "Followers", "Views", "Likes", "Comments"]));
+  for (const [a, name] of APPS) { const first = el("td"); first.append(dot(a), name); apps.append(row("td", [first, ...["followers", "views", "likes", "comments"].map((k) => num(now[a]?.[k]))])); }
+
+  const total = (v) => sum(APPS.map(([a]) => v.views?.[a])), top = Math.max(1, ...videos.map((v) => total(v) || 0));
+  const table = document.getElementById("videos");
+  table.append(row("th", ["Video", "Total", ...APPS.map(([, n]) => n)]));
+  for (const v of [...videos].sort((x, y) => (total(y) ?? -1) - (total(x) ?? -1))) {
+    const first = el("td", v.title);
+    if (total(v)) { const bar = el("div", null, { className: "bar" }); bar.style.width = 100 * total(v) / top + "%"; first.append(bar); }
+    else if (total(v) == null) first.append(el("div", v.posts, { className: "soft" }));
+    table.append(row("td", [first, num(total(v)), ...APPS.map(([a]) => num(v.views?.[a]))]));
+  }
+  chart(days);
+}
+
+function chart(days) {
+  const place = document.getElementById("views"), seen = days.filter((d) => APPS.some(([a]) => d[a]?.views));
+  if (seen.length < 2) return place.append(el("p", seen.length ? "The lines start tomorrow, once there are two days to compare." : "Nothing has been watched yet. The lines start after the first videos post.", { className: "soft" }));
+  const legend = el("div", null, { id: "legend" }), plot = el("div", null, { id: "plot" }), tip = el("div", null, { id: "tip", hidden: true });
+  for (const [a, name] of APPS) { const s = el("span"); s.append(dot(a), name); legend.append(s); }
+  place.append(legend, plot);
+  const draw = () => {
+    const W = plot.clientWidth, H = 260, L = 48, R = 12, B = 28, most = Math.max(...seen.flatMap((d) => APPS.map(([a]) => d[a]?.views || 0)));
+    const step = 10 ** Math.floor(Math.log10(most)), high = [1, 2, 5, 10].map((m) => m * step).find((m) => m >= most);
+    const x = (i) => L + (W - L - R) * i / (seen.length - 1), y = (v) => 8 + (H - B - 8) * (1 - v / high);
+    let out = "";
+    for (const v of [0, high / 2, high]) out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#35316b"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`;
+    const every = Math.ceil(seen.length / Math.max(2, Math.floor((W - L) / 90)));
+    seen.forEach((d, i) => { if (i % every === 0) out += `<text x="${x(i)}" y="${H - 6}" text-anchor="${i ? i === seen.length - 1 ? "end" : "middle" : "start"}">${day(d.date)}</text>`; });
+    out += `<line id="cross" y1="8" y2="${H - B}" stroke="#b9b3d9" visibility="hidden"/>`;
+    for (const [a] of APPS) {
+      const spots = seen.map((d, i) => d[a]?.views == null ? null : [x(i), y(d[a].views)]).filter(Boolean);
+      if (spots.length) out += `<polyline points="${spots.join(" ")}" fill="none" stroke="var(--${a})" stroke-width="2" stroke-linejoin="round"/><circle cx="${spots.at(-1)[0]}" cy="${spots.at(-1)[1]}" r="4.5" fill="var(--${a})" stroke="#0b0a1e" stroke-width="2"/>`;
+    }
+    plot.innerHTML = `<svg role="img" aria-label="Total views by app over time. The table below has the latest numbers.">${out}</svg>`;
+    plot.append(tip);
+    plot.onpointermove = plot.onpointerdown = (e) => {
+      const i = Math.max(0, Math.min(seen.length - 1, Math.round((e.clientX - plot.getBoundingClientRect().left - L) / (W - L - R) * (seen.length - 1))));
+      const cross = plot.querySelector("#cross"); cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+      tip.replaceChildren(el("strong", day(seen[i].date)), ...APPS.map(([a, name]) => { const p = el("div"); p.append(dot(a), `${name} ${num(seen[i][a]?.views)}`); return p; }));
+      tip.hidden = false; tip.style.left = Math.min(x(i) + 12, W - tip.offsetWidth) + "px"; if (x(i) > W / 2) tip.style.left = Math.max(0, x(i) - tip.offsetWidth - 12) + "px";
+    };
+    plot.onpointerleave = () => { tip.hidden = true; plot.querySelector("#cross").setAttribute("visibility", "hidden"); };
+  };
+  draw(); addEventListener("resize", draw);
+}
+
+let data;
+try { data = await open(); } catch { location.replace("/"); }      // no key, wrong key: back to the butt
+if (data) { document.querySelector("main").hidden = false; show(data); }
+</script>
+</body>
+</html>
