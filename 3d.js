@@ -175,11 +175,35 @@ const moon = new THREE.Mesh(farButt, makeSkin(4));   // the butt planet's moon i
 moon.material.uniforms.belly.value = 1;
 scene.add(moon);
 
-const starSpots = new Float32Array(900);
-for (let i = 0; i < 300; i++) starSpots.set([(Math.random() - 0.5) * 70, (Math.random() - 0.5) * 50, -20 - Math.random() * 15], i * 3);
+// Stars fill a long tunnel. Farts push us through it, so they rush past and stretch into streaks.
+const STARS = 420, DEEP = -60;
+const starSpots = new Float32Array(STARS * 3), streakSpots = new Float32Array(STARS * 9);
+function placeStar(i, z) {
+  const angle = Math.random() * Math.PI * 2, out = 2.6 + Math.sqrt(Math.random()) * 24;   // never straight through the butt
+  starSpots.set([Math.cos(angle) * out, Math.sin(angle) * out, z], i * 3);
+}
+for (let i = 0; i < STARS; i++) placeStar(i, DEEP + Math.random() * 64);
 const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(starSpots, 3)),
   new THREE.PointsMaterial({ color: "#dfe6ff", size: 1.4, sizeAttenuation: false }));
+const streaks = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(streakSpots, 3)),
+  new THREE.MeshBasicMaterial({ color: "#8f9be0", side: 2 }));
+stars.frustumCulled = streaks.frustumCulled = false;
+stars.add(streaks);
 scene.add(stars);
+let flying = 0;                                 // how fast we're going, 0 to about 1.5
+function fly(dt) {
+  const speed = 0.5 + flying * 42, tail = flying * 4.5;
+  for (let i = 0; i < STARS; i++) {
+    const at = i * 3;
+    starSpots[at + 2] += speed * dt;
+    if (starSpots[at + 2] > camera.position.z) placeStar(i, DEEP - Math.random() * 4);
+    const x = starSpots[at], y = starSpots[at + 1], z = starSpots[at + 2];
+    const w = 0.0024 * (camera.position.z - z) / Math.hypot(x, y);   // a sliver about a pixel wide, trailing off behind the star
+    streakSpots.set([x - y * w, y + x * w, z, x + y * w, y - x * w, z, x, y, z - tail], i * 9);
+  }
+  streaks.visible = flying > 0.05;
+  stars.geometry.attributes.position.needsUpdate = streaks.geometry.attributes.position.needsUpdate = true;
+}
 
 const GAS = 160;
 const gas = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: "#a8c256", transparent: true, opacity: 0.55 }), GAS);
@@ -224,7 +248,7 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=58d13b77");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=98fd0748");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -460,7 +484,7 @@ function endVisit() {
 }
 function hitVisitor(e) { return visitor && hit(e, visitor, 0.5); }
 function hitMoon(e) {
-  const hidden = moon.position.z < 0 && Math.abs(moon.position.x) < BODIES[shape].shape.userData.wide;   // behind the butt
+  const hidden = moon.position.z < butt.position.z && Math.abs(moon.position.x) < BODIES[shape].shape.userData.wide;   // behind the butt
   return !hidden && hit(e, moon, 0.36);
 }
 function hit(e, planet, reach) {
@@ -511,14 +535,22 @@ function frame(now) {
   u.clench.value = calm ? Math.min(1, held.size) : body.clench;
   u.left.value = calm ? 0 : THREE.MathUtils.clamp(body.left, -1.2, 1.2);
   u.right.value = calm ? 0 : THREE.MathUtils.clamp(body.right, -1.2, 1.2);
-  butt.rotation.set(0.05, calm ? 0 : Math.sin(t * 0.6) * 0.2, calm ? 0 : Math.sin(t * 0.43) * 0.05);
+  // Each fart is a rocket: it kicks us forward, then we glide back down to a slow float.
+  const thrust = Math.min(1.5, shove * (body.heinous ? 4 : 2.8));
+  flying += (thrust - flying) * (1 - Math.exp(-dt * (thrust > flying ? 7 : 0.9)));
+  if (!calm) {
+    fly(dt);
+    butt.position.set(Math.sin(t * 0.5) * 0.07 + Math.sin(t * 2.3) * 0.09 * flying,
+      Math.sin(t * 0.8) * 0.06 + flying * 0.2 + Math.sin(t * 3.1) * 0.06 * flying, -flying * 1.3);
+  }
+  butt.rotation.set(0.05 + (calm ? 0 : Math.sin(t * 0.7) * 0.05 - flying * 0.16), calm ? 0 : Math.sin(t * 0.6) * 0.2, calm ? 0 : Math.sin(t * 0.43) * 0.05);
 
   const fits = 4.6 + 3.6 * Math.max(0, size.wide - 1.15);
   if (Math.abs(fits - zoom) > 0.01) { zoom += (fits - zoom) * (calm ? 1 : Math.min(1, dt * 9)); resize(); }
 
   // All the way around the butt. It passes the front up high, clear of where people tap to fart.
   const orbit = calm ? 0.8 : t * 0.5;
-  moon.position.set(Math.cos(orbit) * orbitSize, 0.2 + Math.sin(orbit) * 0.75, Math.sin(orbit) * 1.65);
+  moon.position.set(Math.cos(orbit) * orbitSize, 0.2 + Math.sin(orbit) * 0.75, Math.sin(orbit) * 1.65).add(butt.position);
   if (calm) moon.rotation.y = Math.PI;
   else moon.rotation.set(t * 0.7, t * 0.95, t * 0.45);   // tumbles every which way
   moon.scale.setScalar(0.19);
@@ -534,7 +566,7 @@ function frame(now) {
     const p = puffs[nextPuff = (nextPuff + 1) % GAS];
     p.age = 0;
     p.size = (0.03 + Math.random() * 0.05) * foul;
-    p.p.set((Math.random() - 0.5) * 0.08, -0.38, size.hole).applyEuler(butt.rotation);
+    p.p.set((Math.random() - 0.5) * 0.08, -0.38, size.hole).applyEuler(butt.rotation).add(butt.position);
     p.v.set((Math.random() - 0.5) * 1.5, -0.7 - Math.random() * 0.9, 0.8 + Math.random() * 1.3).multiplyScalar(0.5 + body.loud);
   }
   puffs.forEach((p, i) => {
@@ -551,4 +583,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.fartDebug = { noVisitors() { visitAt = Infinity; }, stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
+window.fartDebug = { get flying() { return flying; }, noVisitors() { visitAt = Infinity; }, stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
