@@ -224,7 +224,7 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=de12638b");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=58d13b77");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -551,4 +551,4 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.fartDebug = { stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };
+window.fartDebug = { noVisitors() { visitAt = Infinity; }, stock, playing, body, get count() { return count; }, get visitor() { return visitor; }, sendVisitor, meetVisitor, hitMoon, wear, play, held, openAudio, BODIES, SKINS, get shape() { return shape; }, get skin() { return skin; }, get audio() { return audio; }, moon, camera, nasty, foulness, renderer };

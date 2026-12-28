@@ -70,6 +70,22 @@
     document.head.append(s);
   })();
 </script>
-<script type="module" src="3d.js?v=de12638b"></script>
+<script>
+  // Browsers hang on to old copies of the page. If there's a newer one, switch to it (on arrival, and on coming back to the tab).
+  (() => {
+    const version = (html) => html.match(/3d\.js\?v=(\w+)/)?.[1];
+    async function check() {
+      const mine = version(document.documentElement.innerHTML);
+      if (!mine || document.hidden || document.getElementById("words").value) return;
+      try {
+        const latest = version(await (await fetch("/", { cache: "reload" })).text());
+        if (latest && latest !== mine && sessionStorage.updated !== latest) { sessionStorage.updated = latest; location.reload(); }
+      } catch {}
+    }
+    addEventListener("load", check);
+    document.addEventListener("visibilitychange", check);
+  })();
+</script>
+<script type="module" src="3d.js?v=58d13b77"></script>
 </body>
 </html>
