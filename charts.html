@@ -41,7 +41,7 @@
   <section id="site" hidden>
     <h2>Website visits</h2>
     <div class="scroll"><table id="visits"></table></div>
-    <p class="soft" style="margin-top: 12px; font-size: 14px">Typed in or unknown includes your own visits and people who saw the address in a video.</p>
+    <p class="soft" style="margin-top: 12px; font-size: 14px">Counted since the first video. Typed in or unknown includes your own visits and people who saw the address in a video.</p>
   </section>
   <h2>By app</h2>
   <div class="scroll"><table id="apps"></table></div>
@@ -106,7 +106,8 @@ async function load() {
   try {
     const box = await (await fetch(LIVE + "visits.json?" + Date.now(), { cache: "no-store" })).json(), unlock = await opener();
     data.visits = {};
-    for (const [d, day] of Object.entries(box.days)) data.visits[d] = await unlock(day);
+    const first = Object.keys(data.titles).sort()[0].slice(0, 10);      // before the first video it was only setup and testing
+    for (const [d, day] of Object.entries(box.days)) if (d >= first) data.visits[d] = await unlock(day);
   } catch {}      // not connected yet
   return data;
 }
