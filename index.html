@@ -13,6 +13,12 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; cursor: pointer; }
   #note { position: fixed; bottom: calc(6vh + env(safe-area-inset-bottom)); left: 16px; right: 16px; margin: 0;
     text-align: center; font-size: 17px; line-height: 1.5; white-space: pre-line; text-wrap: balance; pointer-events: none; }
+  #big { position: fixed; top: calc(5vh + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; text-align: center; white-space: nowrap;
+    font-size: min(40vw, 23vh); font-weight: bold; line-height: 1; color: #ffd35c; text-shadow: 0 0 14px #0b0a1e, 0 5px 0 #7a3b12; pointer-events: none; }
+  #big.go { top: calc(11vh + env(safe-area-inset-top)); font-size: min(12.5vw, 13vh); animation: go .8s ease-in-out infinite alternate; }
+  @media (orientation: landscape) { #big { top: 3vh; font-size: 17vh; } #big.go { top: 5vh; font-size: min(8vw, 12vh); } }
+  @keyframes go { to { transform: scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) { #big.go { animation: none; } }
   dialog { width: min(320px, calc(100vw - 48px)); box-sizing: border-box; padding: 22px; border: 3px solid #dcf6ff;
     background: #1a1838; color: inherit; font: inherit; text-align: center; }
   dialog::backdrop { background: rgba(5, 4, 16, .6); }
@@ -41,7 +47,8 @@
 </head>
 <body>
 <canvas id="space" tabindex="0" role="button" aria-label="Butt planet. Hold to clench, release to fart."></canvas>
-<p id="note" role="status">Warming up. Give it a few seconds.</p>
+<p id="big" aria-hidden="true"></p>
+<p id="note" role="status">Warming up</p>
 <dialog id="card" aria-labelledby="hello">
   <p id="hello" tabindex="-1" autofocus>You found the suggestion ass.</p>
   <form id="letter">
@@ -100,6 +107,6 @@
     document.addEventListener("visibilitychange", check);
   })();
 </script>
-<script type="module" src="3d.js?v=1847ef89"></script>
+<script type="module" src="3d.js?v=6a25f075"></script>
 </body>
 </html>

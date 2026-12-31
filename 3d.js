@@ -4,7 +4,7 @@ const ROWS = 260;        // vertical resolution; low on purpose for chunky pixel
 const STOCK = 8;         // farts kept ready, so spamming works
 const VOICES = 5;        // farts allowed to overlap
 const canvas = document.getElementById("space");
-const note = document.getElementById("note");
+const note = document.getElementById("note"), big = document.getElementById("big");
 const card = document.getElementById("card");
 const foundation = document.getElementById("foundation");
 const reading = () => card.open || foundation.open;
@@ -245,7 +245,7 @@ function nextBody() {
 const nextSkin = () => (skin + 1 + Math.floor(Math.random() * (SKINS.length - 1))) % SKINS.length;
 
 // ---------- farts ----------
-const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=1847ef89");
+const worker = new Worker(new URLSearchParams(location.search).has("clean") ? "clean-worker.js" : "worker.js?v=6a25f075");
 const nasty = [];        // while a visitor passes, a batch of farts to pick the worst from
 const BATCH = 12;
 const stock = [];
@@ -253,7 +253,6 @@ const playing = [];
 let owed = 0, count = 0, taps = 0, failed = false, audio, master, meter, wave;
 
 // Warm-up countdown, worked out from how fast the farts are really downloading.
-const WARMING = "Warming up. Give it a few seconds.";
 const warmStart = performance.now();
 let loaded = 0, readyAt = Infinity, shown = Infinity;
 function warmUp() {
@@ -263,7 +262,7 @@ function warmUp() {
   if (loaded === 1) readyAt = Math.min(readyAt, now + 1000);
   if (readyAt === Infinity) return;
   shown = Math.min(shown, Math.max(1, Math.ceil((readyAt - now) / 1000)));   // never counts back up
-  note.textContent = `${WARMING}\nReady to rip in ${shown}`;
+  big.textContent = shown;
 }
 const warming = setInterval(warmUp, 200);
 
@@ -278,7 +277,7 @@ worker.onmessage = ({ data }) => {
   }
   (window.fartTimes ||= []).push([+(data.fart.length / data.fart.rate).toFixed(2), Math.round(data.ms)]);
   stock.push(data.fart);
-  if (owed) { owed--; rip(); } else if (!count) note.textContent = "Ready to rip!\nHold to clench. Let go.";
+  if (owed) { owed--; rip(); } else if (!count) { big.textContent = "TAP THAT ASS"; big.className = "go"; note.textContent = ""; }
 };
 worker.onerror = (e) => fail(e.message);
 for (let i = 0; i < STOCK; i++) worker.postMessage(0);
@@ -286,6 +285,7 @@ for (let i = 0; i < STOCK; i++) worker.postMessage(0);
 function fail(why) {
   failed = true;
   console.error(why);
+  big.textContent = "";
   note.textContent = "The fart machine didn't load. Refresh to try again.";
 }
 
@@ -367,6 +367,8 @@ function play(heinous) {
   playing.push(voice);
   refill();
   count++;
+  big.textContent = "";
+  if (count === 2) say("Hold to clench. Let go.", 4);      // the second trick, once they have the first
   if (performance.now() > holdNote) note.textContent = count === 1 ? "1 fart that never existed before" : `${count} farts that never existed before`;
 }
 
