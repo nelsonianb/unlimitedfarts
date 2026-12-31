@@ -1,0 +1,24 @@
+name: Hourly charts
+on:
+  schedule: [{ cron: "7 * * * *" }]
+  workflow_dispatch:
+  push: { branches: [main], paths: [".github/**"] }
+permissions: { contents: write }
+concurrency: charts
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github }
+      # The numbers live on their own branch, always one commit deep, so the site never rebuilds for them.
+      - env: { REPO: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" }
+        run: |
+          if git ls-remote --exit-code "$REPO" refs/heads/charts; then git clone -q --depth 1 -b charts "$REPO" /tmp/out; else git init -q /tmp/out; fi
+          cd /tmp/out
+          node "$GITHUB_WORKSPACE/.github/youtube.mjs" youtube.json
+          git checkout -q --orphan fresh
+          git add youtube.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Numbers"
+          git push -qf "$REPO" HEAD:refs/heads/charts

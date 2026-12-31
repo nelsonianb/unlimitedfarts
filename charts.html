@@ -24,6 +24,7 @@
   .bar { height: 7px; margin-top: 6px; border-radius: 0 4px 4px 0; background: #9a86e8; }
   #plot { position: relative; } svg { display: block; width: 100%; height: 260px; overflow: visible; } svg text { fill: var(--soft); font: 13px "Courier New", monospace; }
   #legend { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-bottom: 14px; }
+  #note { margin-top: 12px; font-size: 14px; }
   #tip { position: absolute; top: 0; padding: 10px 12px; border: 1px solid var(--line); background: #1a1838; font-size: 14px; pointer-events: none; white-space: nowrap; }
   [hidden] { display: none !important; }
   :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
@@ -39,6 +40,7 @@
   <div id="views"></div>
   <h2>By app</h2>
   <div class="scroll"><table id="apps"></table></div>
+  <p class="soft" id="note"></p>
   <h2>Videos</h2>
   <div class="scroll"><table id="videos"></table></div>
 </main>
@@ -54,36 +56,56 @@ const el = (tag, text, props) => Object.assign(document.createElement(tag), text
 const row = (tag, cells) => { const r = el("tr"); r.append(...cells.map((c) => c instanceof Node && c.tagName === "TD" ? c : el(tag, c))); return r; };
 const dot = (app) => { const d = el("span", null, { className: "dot" }); d.style.background = `var(--${app})`; return d; };
 
+const HAND = ["tiktok", "facebook", "instagram"], LIVE = "https://raw.githubusercontent.com/nelsonianb/unlimitedfarts/charts/youtube.json";
+const when = (d) => new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+// Videos go up at the same hour on every app, so that hour in New York is what ties them together: "2026-12-28 12"
+const slot = (posted) => new Date(Math.round(Date.parse(posted) / 36e5) * 36e5).toLocaleString("sv-SE", { timeZone: "America/New_York" }).slice(0, 13);
+
 async function open() {
   const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(localStorage.charts.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt()), "AES-GCM", false, ["decrypt"]);
-  const box = new Uint8Array(await (await fetch("charts.bin", { cache: "no-store" })).arrayBuffer());
+  const box = new Uint8Array(await (await fetch("charts.bin?" + Date.now(), { cache: "no-store" })).arrayBuffer());
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.slice(0, 12) }, key, box.slice(12))));
 }
 
-function show({ updated, days, videos }) {
-  const now = days.at(-1);
-  document.getElementById("when").textContent = "Updated " + new Date(updated).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-  for (const [name, n] of [["Views", sum(APPS.map(([a]) => now[a]?.views))], ["Followers", sum(APPS.map(([a]) => now[a]?.followers))], ["Site visitors", now.site?.visitors], ["Farts on site", now.site?.farts]]) {
-    const box = el("div"); box.append(el("dt", name), el("dd", num(n))); document.getElementById("top").append(box);
-  }
-  const apps = document.getElementById("apps");
-  apps.append(row("th", ["App", "Followers", "Views", "Likes", "Comments"]));
-  for (const [a, name] of APPS) { const first = el("td"); first.append(dot(a), name); apps.append(row("td", [first, ...["followers", "views", "likes", "comments"].map((k) => num(now[a]?.[k]))])); }
+// Adds the hourly YouTube numbers to the hand-typed ones.
+async function load() {
+  const data = await open();
+  data.days[data.at.slice(0, 10)] = Object.fromEntries(HAND.map((a) => [a, sum(Object.values(data.apps[a]).map((v) => v[0]))]));
+  try {
+    const live = await (await fetch(LIVE + "?" + Date.now(), { cache: "no-store" })).json();
+    data.live = live.at;
+    data.apps.youtube = {};
+    for (const v of Object.values(live.videos)) { const s = slot(v.posted); data.apps.youtube[s] = [v.views, v.likes, data.youtube_comments[s]]; data.titles[s] ??= v.title; }
+    for (const [d, n] of Object.entries(live.days)) (data.days[d] ??= {}).youtube = n;
+  } catch { data.apps.youtube = {}; }
+  return data;
+}
 
-  const total = (v) => sum(APPS.map(([a]) => v.views?.[a])), top = Math.max(1, ...videos.map((v) => total(v) || 0));
-  const table = document.getElementById("videos");
-  table.append(row("th", ["Video", "Total", ...APPS.map(([, n]) => n)]));
-  for (const v of [...videos].sort((x, y) => (total(y) ?? -1) - (total(x) ?? -1))) {
-    const first = el("td", v.title);
-    if (total(v)) { const bar = el("div", null, { className: "bar" }); bar.style.width = 100 * total(v) / top + "%"; first.append(bar); }
-    else if (total(v) == null) first.append(el("div", v.posts, { className: "soft" }));
-    table.append(row("td", [first, num(total(v)), ...APPS.map(([a]) => num(v.views?.[a]))]));
-  }
-  chart(days);
+function show({ at, live, apps, followers, days, titles }) {
+  const all = (a, i) => sum(Object.values(apps[a]).map((v) => v[i])), every = (i) => sum(APPS.map(([a]) => all(a, i)));
+  document.getElementById("when").textContent = live ? "YouTube updated " + when(live) : "YouTube didn't answer. Try again in a minute.";
+  document.getElementById("note").textContent = `YouTube views and likes update every hour. Everything else is from ${when(at)} until those apps are connected.`;
+  document.getElementById("top").replaceChildren(...[["Views", every(0)], ["Likes", every(1)], ["Comments", every(2)], ["Followers", sum(Object.values(followers))]].map(([name, n]) => {
+    const box = el("div"); box.append(el("dt", name), el("dd", num(n))); return box;
+  }));
+  document.getElementById("apps").replaceChildren(row("th", ["App", "Views", "Likes", "Comments", "Shares", "Followers"]), ...APPS.map(([a, name]) => {
+    const first = el("td"); first.append(dot(a), name); return row("td", [first, ...[0, 1, 2, 3].map((i) => num(all(a, i))), num(followers[a])]);
+  }));
+
+  const total = (s) => sum(APPS.map(([a]) => apps[a][s]?.[0])), list = Object.keys(titles).sort(), top = Math.max(1, ...list.map(total));
+  const up = list.filter((s) => total(s) != null).sort((x, y) => total(y) - total(x)), next = list.filter((s) => total(s) == null);
+  document.getElementById("videos").replaceChildren(row("th", ["Video", "Total", ...APPS.map(([, n]) => n)]), ...[...up, ...next].map((s) => {
+    const first = el("td", titles[s]);
+    if (total(s)) { const bar = el("div", null, { className: "bar" }); bar.style.width = 100 * total(s) / top + "%"; first.append(bar); }
+    else if (total(s) == null) first.append(el("div", `Posts ${day(s.slice(0, 10))}, ${s.endsWith("12") ? "noon" : (s.slice(11) % 12) + (s.slice(11) < 12 ? " AM" : " PM")}`, { className: "soft" }));
+    return row("td", [first, num(total(s)), ...APPS.map(([a]) => num(apps[a][s]?.[0]))]);
+  }));
+  chart(Object.keys(days).sort().map((d) => ({ date: d, ...Object.fromEntries(APPS.map(([a]) => [a, { views: days[d][a] }])) })));
 }
 
 function chart(days) {
-  const place = document.getElementById("views"), seen = days.filter((d) => APPS.some(([a]) => d[a]?.views));
+  const place = document.getElementById("views"); place.replaceChildren();
+  const seen = days.filter((d) => APPS.some(([a]) => d[a]?.views));
   if (seen.length < 2) return place.append(el("p", seen.length ? "The lines start tomorrow, once there are two days to compare." : "Nothing has been watched yet. The lines start after the first videos post.", { className: "soft" }));
   const legend = el("div", null, { id: "legend" }), plot = el("div", null, { id: "plot" }), tip = el("div", null, { id: "tip", hidden: true });
   for (const [a, name] of APPS) { const s = el("span"); s.append(dot(a), name); legend.append(s); }
@@ -111,12 +133,17 @@ function chart(days) {
     };
     plot.onpointerleave = () => { tip.hidden = true; plot.querySelector("#cross").setAttribute("visibility", "hidden"); };
   };
-  draw(); addEventListener("resize", draw);
+  draw(); onresize = draw;
 }
 
 let data;
-try { data = await open(); } catch { location.replace("/"); }      // no key, wrong key: back to the butt
-if (data) { document.querySelector("main").hidden = false; show(data); }
+try { data = await load(); } catch { location.replace("/"); }      // no key, wrong key: back to the butt
+if (data) {
+  document.querySelector("main").hidden = false; show(data);
+  const again = async () => { try { show(await load()); } catch {} };      // left open, it keeps itself fresh
+  setInterval(again, 10 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) again(); });
+}
 </script>
 </body>
 </html>
