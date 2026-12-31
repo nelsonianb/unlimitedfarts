@@ -56,35 +56,42 @@ const el = (tag, text, props) => Object.assign(document.createElement(tag), text
 const row = (tag, cells) => { const r = el("tr"); r.append(...cells.map((c) => c instanceof Node && c.tagName === "TD" ? c : el(tag, c))); return r; };
 const dot = (app) => { const d = el("span", null, { className: "dot" }); d.style.background = `var(--${app})`; return d; };
 
-const HAND = ["tiktok", "facebook", "instagram"], LIVE = "https://raw.githubusercontent.com/nelsonianb/unlimitedfarts/charts/youtube.json";
+const HAND = ["tiktok", "facebook", "instagram"], LIVE = "https://raw.githubusercontent.com/nelsonianb/unlimitedfarts/charts/";
 const when = (d) => new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 // Videos go up at the same hour on every app, so that hour in New York is what ties them together: "2026-12-28 12"
 const slot = (posted) => new Date(Math.round(Date.parse(posted) / 36e5) * 36e5).toLocaleString("sv-SE", { timeZone: "America/New_York" }).slice(0, 13);
 
-async function open() {
+async function open(url) {
   const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(localStorage.charts.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt()), "AES-GCM", false, ["decrypt"]);
-  const box = new Uint8Array(await (await fetch("charts.bin?" + Date.now(), { cache: "no-store" })).arrayBuffer());
+  const box = new Uint8Array(await (await fetch(url + "?" + Date.now(), { cache: "no-store" })).arrayBuffer());
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.slice(0, 12) }, key, box.slice(12))));
 }
 
-// Adds the hourly YouTube numbers to the hand-typed ones.
+// Puts the hourly numbers over the hand-typed ones.
 async function load() {
-  const data = await open();
+  const data = await open("charts.bin"); data.live = {};
   data.days[data.at.slice(0, 10)] = Object.fromEntries(HAND.map((a) => [a, sum(Object.values(data.apps[a]).map((v) => v[0]))]));
   try {
-    const live = await (await fetch(LIVE + "?" + Date.now(), { cache: "no-store" })).json();
-    data.live = live.at;
+    const live = await (await fetch(LIVE + "youtube.json?" + Date.now(), { cache: "no-store" })).json();
+    data.live.youtube = live.at;
     data.apps.youtube = {};
     for (const v of Object.values(live.videos)) { const s = slot(v.posted); data.apps.youtube[s] = [v.views, v.likes, data.youtube_comments[s]]; data.titles[s] ??= v.title; }
     for (const [d, n] of Object.entries(live.days)) (data.days[d] ??= {}).youtube = n;
   } catch { data.apps.youtube = {}; }
+  try {
+    const meta = await open(LIVE + "meta.bin");
+    for (const a of Object.keys(meta.at)) { data.apps[a] = meta.apps[a]; data.live[a] = meta.at[a]; data.followers[a] = meta.followers[a]; }
+    for (const [d, n] of Object.entries(meta.days)) Object.assign(data.days[d] ??= {}, n);
+    for (const [s, t] of Object.entries(meta.titles)) data.titles[s] ??= t;
+  } catch {}      // not connected yet
   return data;
 }
 
 function show({ at, live, apps, followers, days, titles }) {
   const all = (a, i) => sum(Object.values(apps[a]).map((v) => v[i])), every = (i) => sum(APPS.map(([a]) => all(a, i)));
-  document.getElementById("when").textContent = live ? "YouTube updated " + when(live) : "YouTube didn't answer. Try again in a minute.";
-  document.getElementById("note").textContent = `YouTube views and likes update every hour. Everything else is from ${when(at)} until those apps are connected.`;
+  document.getElementById("when").textContent = live.youtube ? "Updated " + when(live.youtube) : "YouTube didn't answer. Try again in a minute.";
+  const auto = APPS.filter(([a]) => live[a]), hand = APPS.filter(([a]) => !live[a] && a !== "youtube"), names = (list) => new Intl.ListFormat("en").format(list.map(([, n]) => n));
+  document.getElementById("note").textContent = [auto.length && `${names(auto)} update${auto.length > 1 ? "" : "s"} every hour.`, hand.length && `${names(hand)} ${hand.length > 1 ? "are" : "is"} from ${when(at)} until connected.`, "YouTube comments and followers are typed in by hand."].filter(Boolean).join(" ");
   document.getElementById("top").replaceChildren(...[["Views", every(0)], ["Likes", every(1)], ["Comments", every(2)], ["Followers", sum(Object.values(followers))]].map(([name, n]) => {
     const box = el("div"); box.append(el("dt", name), el("dd", num(n))); return box;
   }));
