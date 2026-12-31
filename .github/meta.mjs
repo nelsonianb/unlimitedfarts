@@ -1,15 +1,9 @@
 // Runs every hour on GitHub. Reads Facebook and Instagram counts and saves them scrambled to meta.json.
 //   META_TOKEN=... node meta.mjs meta.json
-// LOCK is the public half of the private link's key: it can only scramble, so this file can lock the numbers but never read them back.
 // Nothing private is ever printed, the logs are public.
-import { createCipheriv, createECDH, createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-const LOCK = "BNLZJqG4Y-XBcSfvBzn_qIwIzSCgrThmxtZhSWEW67gmHe6jzAlDcetK-NgtJNSL_m7Gu4eMV5lSJVlSOpEVc9A", API = "https://graph.facebook.com/v27.0/", file = process.argv[2];
-const lock = (data) => {
-  const once = createECDH("prime256v1"), mine = once.generateKeys(), iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", createHash("sha256").update(once.computeSecret(Buffer.from(LOCK, "base64url"))).digest(), iv);
-  return Buffer.concat([mine, iv, c.update(JSON.stringify(data)), c.final(), c.getAuthTag()]).toString("base64url");
-};
+import { lock } from "./lock.mjs";
+const API = "https://graph.facebook.com/v27.0/", file = process.argv[2];
 const saved = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};      // { facebook: { now, days: { date } }, instagram: ... }
 
 async function get(path, token = process.env.META_TOKEN.trim()) {

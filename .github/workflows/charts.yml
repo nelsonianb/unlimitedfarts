@@ -16,11 +16,13 @@ jobs:
       - env:
           REPO: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           META_TOKEN: ${{ secrets.META_TOKEN }}
+          CLOUDFLARE_TOKEN: ${{ secrets.CLOUDFLARE_TOKEN }}
         run: |
           if git ls-remote --exit-code "$REPO" refs/heads/charts; then git clone -q --depth 1 -b charts "$REPO" /tmp/out; else git init -q /tmp/out; fi
           cd /tmp/out
           node "$GITHUB_WORKSPACE/.github/youtube.mjs" youtube.json || bad=1
           if [ -n "$META_TOKEN" ]; then node "$GITHUB_WORKSPACE/.github/meta.mjs" meta.json || bad=1; fi
+          if [ -n "$CLOUDFLARE_TOKEN" ]; then node "$GITHUB_WORKSPACE/.github/visits.mjs" visits.json || bad=1; fi
           git checkout -q --orphan fresh
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Numbers"

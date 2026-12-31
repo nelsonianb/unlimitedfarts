@@ -13,7 +13,7 @@
   header { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; }
   h1 { margin: 0; font-size: 28px; } h2 { margin: 48px 0 12px; font-size: 20px; }
   a { color: #8fd0f5; } p { margin: 0; } .soft { color: var(--soft); }
-  #top { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin: 32px 0 0; padding: 0; }
+  #top { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 20px; margin: 32px 0 0; padding: 0; }
   #top div { min-width: 0; } #top dt { color: var(--soft); font-size: 15px; } #top dd { margin: 0; font-weight: bold; font-size: 34px; line-height: 1.2; }
   .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -28,7 +28,7 @@
   #tip { position: absolute; top: 0; padding: 10px 12px; border: 1px solid var(--line); background: #1a1838; font-size: 14px; pointer-events: none; white-space: nowrap; }
   [hidden] { display: none !important; }
   :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-  @media (max-width: 620px) { #top { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 620px) { #top { grid-template-columns: 1fr 1fr; } #top div:first-child:nth-last-child(odd) { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
@@ -38,6 +38,11 @@
   <dl id="top"></dl>
   <h2>Views so far</h2>
   <div id="views"></div>
+  <section id="site" hidden>
+    <h2>Website visits</h2>
+    <div class="scroll"><table id="visits"></table></div>
+    <p class="soft" style="margin-top: 12px; font-size: 14px">Typed in or unknown includes your own visits and people who saw the address in a video.</p>
+  </section>
   <h2>By app</h2>
   <div class="scroll"><table id="apps"></table></div>
   <p class="soft" id="note"></p>
@@ -98,15 +103,34 @@ async function load() {
       for (const [d, box] of Object.entries(days)) (data.days[d] ??= {})[a] = await unlock(box);
     }
   } catch {}      // not connected yet
+  try {
+    const box = await (await fetch(LIVE + "visits.json?" + Date.now(), { cache: "no-store" })).json(), unlock = await opener();
+    data.visits = {};
+    for (const [d, day] of Object.entries(box.days)) data.visits[d] = await unlock(day);
+  } catch {}      // not connected yet
   return data;
 }
 
-function show({ at, live, apps, followers, days, titles }) {
+// Which app each visit came from, and how many of its viewers bothered to click.
+const WHERE = [...APPS, ["search", "Search"], ["other", "Other sites"], ["typed", "Typed in or unknown"]];
+function visitTable(visits, views) {
+  const now = new Date(), date = (back) => new Date(now - back * 864e5).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const count = (d, w) => w ? visits[d]?.[w] ?? 0 : sum(Object.values(visits[d] ?? {})) ?? 0, ever = (w) => Object.keys(visits).reduce((n, d) => n + count(d, w), 0);
+  const line = (first, w, rate) => row("td", [first, num(count(date(0), w)), num(count(date(1), w)), num(ever(w)), rate]);
+  document.getElementById("visits").replaceChildren(row("th", ["From", "Today", "Yesterday", "Total", "Clicks per 1,000 views"]), ...WHERE.filter(([w]) => ever(w) || views[w]).map(([w, name]) => {
+    const first = el("td"); if (w in views) first.append(dot(w)); first.append(name);
+    return line(first, w, views[w] ? (1000 * ever(w) / views[w]).toFixed(1) : "–");
+  }), line("All", null, "–"));
+  document.getElementById("site").hidden = false;
+  return ever();
+}
+
+function show({ at, live, apps, followers, days, titles, visits }) {
   const all = (a, i) => sum(Object.values(apps[a]).map((v) => v[i])), every = (i) => sum(APPS.map(([a]) => all(a, i)));
   document.getElementById("when").textContent = live.youtube ? "Updated " + when(live.youtube) : "YouTube didn't answer. Try again in a minute.";
   const auto = APPS.filter(([a]) => live[a]), hand = APPS.filter(([a]) => !live[a] && a !== "youtube"), names = (list) => new Intl.ListFormat("en").format(list.map(([, n]) => n));
   document.getElementById("note").textContent = [auto.length && `${names(auto)} update${auto.length > 1 ? "" : "s"} every hour.`, hand.length && `${names(hand)} ${hand.length > 1 ? "are" : "is"} from ${when(at)} until connected.`, "YouTube comments and followers are typed in by hand."].filter(Boolean).join(" ");
-  document.getElementById("top").replaceChildren(...[["Views", every(0)], ["Likes", every(1)], ["Comments", every(2)], ["Followers", sum(Object.values(followers))]].map(([name, n]) => {
+  document.getElementById("top").replaceChildren(...[["Views", every(0)], ...(visits ? [["Site visits", visitTable(visits, Object.fromEntries(APPS.map(([a]) => [a, all(a, 0)])))]] : []), ["Likes", every(1)], ["Comments", every(2)], ["Followers", sum(Object.values(followers))]].map(([name, n]) => {
     const box = el("div"); box.append(el("dt", name), el("dd", num(n))); return box;
   }));
   document.getElementById("apps").replaceChildren(row("th", ["App", "Views", "Likes", "Comments", "Shares", "Followers"]), ...APPS.map(([a, name]) => {
