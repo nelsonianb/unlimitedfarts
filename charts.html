@@ -61,15 +61,26 @@ const when = (d) => new Date(d).toLocaleString("en-US", { weekday: "short", mont
 // Videos go up at the same hour on every app, so that hour in New York is what ties them together: "2026-12-28 12"
 const slot = (posted) => new Date(Math.round(Date.parse(posted) / 36e5) * 36e5).toLocaleString("sv-SE", { timeZone: "America/New_York" }).slice(0, 13);
 
-async function open(url) {
+async function open() {
   const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(localStorage.charts.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt()), "AES-GCM", false, ["decrypt"]);
-  const box = new Uint8Array(await (await fetch(url + "?" + Date.now(), { cache: "no-store" })).arrayBuffer());
+  const box = new Uint8Array(await (await fetch("charts.bin?" + Date.now(), { cache: "no-store" })).arrayBuffer());
   return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.slice(0, 12) }, key, box.slice(12))));
+}
+
+// Facebook and Instagram numbers are locked with the public half of the same key, so only the private link opens them.
+async function opener() {
+  const EC = { name: "ECDH", namedCurve: "P-256" }, mine = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", d: localStorage.charts, x: "0tkmobhj5cFxJ-8HOf-ojAjNIKCtOGbG1mFJYRbruCY", y: "He6jzAlDcetK-NgtJNSL_m7Gu4eMV5lSJVlSOpEVc9A" }, EC, false, ["deriveBits"]);
+  return async (text) => {
+    const box = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt());
+    const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: await crypto.subtle.importKey("raw", box.slice(0, 65), EC, false, []) }, mine, 256);
+    const key = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", shared), "AES-GCM", false, ["decrypt"]);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: box.slice(65, 77) }, key, box.slice(77))));
+  };
 }
 
 // Puts the hourly numbers over the hand-typed ones.
 async function load() {
-  const data = await open("charts.bin"); data.live = {};
+  const data = await open(); data.live = {};
   data.days[data.at.slice(0, 10)] = Object.fromEntries(HAND.map((a) => [a, sum(Object.values(data.apps[a]).map((v) => v[0]))]));
   try {
     const live = await (await fetch(LIVE + "youtube.json?" + Date.now(), { cache: "no-store" })).json();
@@ -79,10 +90,13 @@ async function load() {
     for (const [d, n] of Object.entries(live.days)) (data.days[d] ??= {}).youtube = n;
   } catch { data.apps.youtube = {}; }
   try {
-    const meta = await open(LIVE + "meta.bin");
-    for (const a of Object.keys(meta.at)) { data.apps[a] = meta.apps[a]; data.live[a] = meta.at[a]; data.followers[a] = meta.followers[a]; }
-    for (const [d, n] of Object.entries(meta.days)) Object.assign(data.days[d] ??= {}, n);
-    for (const [s, t] of Object.entries(meta.titles)) data.titles[s] ??= t;
+    const meta = await (await fetch(LIVE + "meta.json?" + Date.now(), { cache: "no-store" })).json(), unlock = await opener();
+    for (const [a, { now, days }] of Object.entries(meta)) {
+      const n = await unlock(now);
+      data.apps[a] = n.videos; data.live[a] = n.at; data.followers[a] = n.followers;
+      for (const [s, t] of Object.entries(n.titles)) data.titles[s] ??= t;
+      for (const [d, box] of Object.entries(days)) (data.days[d] ??= {})[a] = await unlock(box);
+    }
   } catch {}      // not connected yet
   return data;
 }

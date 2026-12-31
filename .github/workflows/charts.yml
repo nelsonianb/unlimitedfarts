@@ -16,12 +16,11 @@ jobs:
       - env:
           REPO: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
           META_TOKEN: ${{ secrets.META_TOKEN }}
-          CHARTS_KEY: ${{ secrets.CHARTS_KEY }}
         run: |
           if git ls-remote --exit-code "$REPO" refs/heads/charts; then git clone -q --depth 1 -b charts "$REPO" /tmp/out; else git init -q /tmp/out; fi
           cd /tmp/out
           node "$GITHUB_WORKSPACE/.github/youtube.mjs" youtube.json || bad=1
-          if [ -n "$META_TOKEN" ] && [ -n "$CHARTS_KEY" ]; then node "$GITHUB_WORKSPACE/.github/meta.mjs" meta.bin || bad=1; fi
+          if [ -n "$META_TOKEN" ]; then node "$GITHUB_WORKSPACE/.github/meta.mjs" meta.json || bad=1; fi
           git checkout -q --orphan fresh
           git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Numbers"
