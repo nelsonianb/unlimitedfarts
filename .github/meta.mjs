@@ -29,9 +29,9 @@ if (!page) throw new Error("The key can't see the Unlimited Farts page");
 const JOBS = {
   async facebook(keep) {
     for await (const r of list(`${page.id}/video_reels?fields=id,description,created_time&limit=40`, page.access_token)) {
-      const n = await numbers(`${r.id}/video_insights?metric=blue_reels_play_count,post_video_likes_by_reaction_type,post_video_social_actions`, page.access_token);
+      const n = await numbers(`${r.id}/video_insights?metric=fb_reels_total_plays,post_video_likes_by_reaction_type,post_video_social_actions`, page.access_token);
       const likes = Object.values(n.post_video_likes_by_reaction_type ?? {}).reduce((a, b) => a + b, 0), social = n.post_video_social_actions ?? {};
-      keep(r.created_time, r.description, [n.blue_reels_play_count, likes, social.COMMENT ?? 0, social.SHARE ?? 0]);
+      keep(r.created_time, r.description, [n.fb_reels_total_plays, likes, social.COMMENT ?? 0, social.SHARE ?? 0]);
     }
     return page.followers_count;
   },
